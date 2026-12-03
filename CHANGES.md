@@ -4,6 +4,7 @@
 - **`hook-scripts/enforce-mcp-search.py`** — a linked git worktree is enforced only if it owns a complete graph (>=500 nodes); the stub graph an incremental `update` creates there no longer gates grep, and the main checkout's graph is never used for a worktree. Registry fallback uses path-boundary matching (`omg_db`/`omg-10668` no longer match `omg`).
 - **`hook-scripts/session-start-status.py`** — background (detached, 30-min lock) `crg update --base <build sha>` when HEAD moved since the graph was built; background product-graph rebuild when product.db is >7 days old (worktrees resolve to the main checkout's config). Logs in `~/.agent-os/.cache/refresh-*.log`.
 - **`agents/`** — `Grep`/`Glob` removed from tool lists (native macOS/Linux builds ship bfs/ugrep through Bash instead); investigator moved haiku -> sonnet (effort medium, maxTurns 30) and told about the sanctioned graph-then-grep path and worktrees.
+- **`servers/product-graph/extract/registry.py`** — a malformed feature YAML is skipped with a warning instead of aborting the whole build (two bad files had frozen product-graph at 92 days old).
 - **`tests/test_hooks.py`** — empty-detector and partial-worktree-graph regressions.
 
 ---

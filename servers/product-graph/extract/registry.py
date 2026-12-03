@@ -19,6 +19,7 @@ PyYAML is the only non-stdlib dependency here.
 
 import glob
 import os
+import sys
 
 try:
     import yaml
@@ -107,7 +108,12 @@ def extract(data_dir, route_nodes=None):
     feat_glob = os.path.join(registry_dir, "features", "*.yml")
     for path in sorted(glob.glob(feat_glob)):
         stem = os.path.splitext(os.path.basename(path))[0]
-        feat = _load_yaml(path)
+        try:
+            feat = _load_yaml(path)
+        except Exception as e:  # one malformed feature file must not abort the whole build
+            print("WARN: skipping unparseable feature %s: %s" % (path, str(e).splitlines()[0]),
+                  file=sys.stderr)
+            feat = {}
         if not isinstance(feat, dict):
             feat = {}
         nodes.append(
