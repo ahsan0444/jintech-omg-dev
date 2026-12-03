@@ -1,3 +1,11 @@
+# CHANGES — jintech-omg-dev 1.6.0 → 1.6.1 (upstream mattpocock/skills sync, investigator model)
+
+- **`skills/debug`, `skills/ticket`** — code-tracing / suspect-verification investigator calls no longer pass `model="haiku"` (a per-call model beats the agent's `model:`, so the sonnet default set in 1.6.0 was being overridden). Fetch-only calls (JAM, Jira, git, pr) stay haiku.
+- **`skills/grill-me`** — "word each question so yes accepts your recommended answer" (upstream grilling, Oct 2026); reads `GLOSSARY.md` (upstream renamed `CONTEXT.md`).
+- **`skills/debug`** — domain-context rule reads `GLOSSARY.md`.
+
+---
+
 # CHANGES — jintech-omg-dev 1.5.1 → 1.6.0 (self-releasing grep gate, worktree-safe, self-refreshing graphs)
 
 - **`hook-scripts/record-graph-empty.py`** — empty detector now parses real CRG JSON (`status:not_found`, `results:[]`, "Found 0 node(s)"). Before, no breadcrumb was ever written, so the graph-then-grep release never fired.

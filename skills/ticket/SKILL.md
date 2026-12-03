@@ -208,7 +208,6 @@ Spawn only if the matching URL was found in Step 1. Templates live in `reference
 Agent(
   description="Query codebase for <TICKET_ID>",
   subagent_type="jintech-omg-dev:omg-investigator",
-  model="haiku",
   prompt="""
   Working directory: <REPO_ROOT>
   Ticket context: <SUMMARY from Step 1>

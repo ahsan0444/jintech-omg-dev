@@ -10,7 +10,7 @@ Interview me relentlessly until we reach a shared understanding. Map the plan as
 
 Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled. Ask the whole frontier in one round: number each question and give your recommended answer. Then wait for my answers before the next round.
 
-Format a round like so:
+Word each question so that "yes" accepts your recommended answer. Format a round like so:
 
 ```
 ❓ **Q1** - **<question title>**: <question body, may include multiple choices>
@@ -28,7 +28,7 @@ Each answered round reshapes the tree: recompute the frontier and ask the next r
 
 Finding _facts_ is your job, never mine. If a frontier question needs a fact from the codebase, DB, or Jira, dispatch a haiku subagent (MCP tools first) instead of asking. Don't block on it: only questions downstream of a running exploration wait; ask the rest of the frontier now. The _decisions_ are mine: put each to me and wait.
 
-Read `CONTEXT.md` (if it exists) and any ADRs in the area before round 1.
+Read `GLOSSARY.md` (if it exists) and any ADRs in the area before round 1.
 
 The session is done when the frontier is empty: every branch visited, nothing silently assumed. Do not act on it until I confirm shared understanding.
 
