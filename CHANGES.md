@@ -1,3 +1,13 @@
+# CHANGES — jintech-omg-dev 1.5.1 → 1.6.0 (self-releasing grep gate, worktree-safe, self-refreshing graphs)
+
+- **`hook-scripts/record-graph-empty.py`** — empty detector now parses real CRG JSON (`status:not_found`, `results:[]`, "Found 0 node(s)"). Before, no breadcrumb was ever written, so the graph-then-grep release never fired.
+- **`hook-scripts/enforce-mcp-search.py`** — a linked git worktree is enforced only if it owns a complete graph (>=500 nodes); the stub graph an incremental `update` creates there no longer gates grep, and the main checkout's graph is never used for a worktree. Registry fallback uses path-boundary matching (`omg_db`/`omg-10668` no longer match `omg`).
+- **`hook-scripts/session-start-status.py`** — background (detached, 30-min lock) `crg update --base <build sha>` when HEAD moved since the graph was built; background product-graph rebuild when product.db is >7 days old (worktrees resolve to the main checkout's config). Logs in `~/.agent-os/.cache/refresh-*.log`.
+- **`agents/`** — `Grep`/`Glob` removed from tool lists (native macOS/Linux builds ship bfs/ugrep through Bash instead); investigator moved haiku -> sonnet (effort medium, maxTurns 30) and told about the sanctioned graph-then-grep path and worktrees.
+- **`tests/test_hooks.py`** — empty-detector and partial-worktree-graph regressions.
+
+---
+
 # CHANGES — jintech-omg-dev 1.5.0 → 1.5.1 (eval-driven trigger fixes, guardrail repo detection)
 
 First `claude plugin eval` run: 7/10, mean Δ +0.50, $1.94. Fixes:

@@ -43,6 +43,7 @@ else:
 # (^|sep) so relative paths like "lib/foo" are pre-filtered too, not just absolute.
 MCP_COVERED = re.compile(r'(^|[/\\])(lib|public[/\\]javascripts)([/\\]|$)')
 STALE_AGE_DAYS = 3
+PARTIAL_NODES = 500   # a real OMG graph has ~56k nodes; worktree stubs have <300
 BREADCRUMB_TTL = 15 * 60
 
 
@@ -76,16 +77,58 @@ def get_registered_repos_with_graph():
         return []
 
 
+def _git(cwd, *args):
+    try:
+        r = subprocess.run(['git', '-C', cwd, *args], capture_output=True, text=True, timeout=5)
+        return r.stdout.strip() if r.returncode == 0 else ''
+    except Exception:
+        return ''
+
+
+def is_linked_worktree(git_root):
+    """True for a `git worktree add` checkout (git-dir differs from common dir)."""
+    gd = _git(git_root, 'rev-parse', '--absolute-git-dir')
+    cd = _git(git_root, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    return bool(gd and cd and os.path.realpath(gd) != os.path.realpath(cd))
+
+
+def graph_is_partial(db):
+    """True if graph.db holds too few nodes to answer for a whole checkout.
+
+    A fresh worktree gets a graph.db containing only the files edited so far
+    (an incremental `update` creates it). Trusting it makes every query return
+    0 nodes while grep is denied, so it must never gate grep.
+    """
+    try:
+        import sqlite3
+        conn = sqlite3.connect(db)
+        n = conn.execute("SELECT COUNT(*) FROM nodes").fetchone()[0]
+        conn.close()
+        return n < PARTIAL_NODES
+    except Exception:
+        return False
+
+
+def _within(path, root):
+    path, root = os.path.realpath(path), os.path.realpath(root)
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
 def find_active_repo(cwd):
     git_root = get_git_root(cwd)
     if git_root:
         db = os.path.join(git_root, '.code-review-graph', 'graph.db')
+        if is_linked_worktree(git_root):
+            # Worktree: only enforce if it owns a COMPLETE graph. Never fall back
+            # to the main checkout's graph — it describes a different branch.
+            if os.path.exists(db) and not graph_is_partial(db):
+                return git_root
+            return None
         if os.path.exists(db):
             return git_root
     cwd_real = os.path.realpath(cwd)
     for repo in get_registered_repos_with_graph():
-        repo_real = os.path.realpath(repo)
-        if cwd_real.startswith(repo_real) or repo_real.startswith(cwd_real):
+        if _within(cwd_real, repo) or _within(repo, cwd_real):
             return repo
     return None
 

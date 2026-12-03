@@ -55,7 +55,19 @@ def response_is_empty(resp):
     t = text.strip().lower()
     if t in ('', '[]', '{}', 'null', 'none'):
         return True
-    markers = ('no nodes', 'no results', '0 results', 'no matches found',
+    # Real code-review-graph / product-graph payloads are JSON: status "not_found"
+    # (query_graph) or an empty results list (semantic_search "Found 0 node(s)").
+    try:
+        obj = json.loads(text)
+        if isinstance(obj, dict):
+            if str(obj.get('status', '')).lower() == 'not_found':
+                return True
+            for k in ('results', 'nodes', 'matches', 'items'):
+                if k in obj and obj[k] == []:
+                    return True
+    except Exception:
+        pass
+    markers = ('no node found', 'found 0 node', 'no nodes', 'no results', '0 results', 'no matches found',
                'not found', 'no matching', 'returned 0', 'empty result')
     return any(m in t for m in markers)
 

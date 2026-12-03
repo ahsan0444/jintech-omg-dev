@@ -2,7 +2,7 @@
 name: omg-verifier
 description: Isolated executor for the /verify trust core — runs the tiered verification harness, judges by assertions (never impression), and on behavioral failure runs a bounded implementation-only self-fix loop. Returns a STATUS schema, never prose. Use only from the /verify skill.
 model: sonnet
-tools: Read, Edit, Write, Bash, Grep, Glob, ToolSearch, mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool, mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool, mcp__plugin_jintech-omg-dev_product-graph__pg_feature, mcp__plugin_jintech-omg-dev_product-graph__pg_selectors, mcp__plugin_jintech-omg-dev_product-graph__pg_route, mcp__plugin_jintech-omg-dev_product-graph__pg_query
+tools: Read, Edit, Write, Bash, ToolSearch, mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool, mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool, mcp__plugin_jintech-omg-dev_product-graph__pg_feature, mcp__plugin_jintech-omg-dev_product-graph__pg_selectors, mcp__plugin_jintech-omg-dev_product-graph__pg_route, mcp__plugin_jintech-omg-dev_product-graph__pg_query
 memory: local
 ---
 

@@ -661,3 +661,63 @@ class TestSessionEndCapture(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRecordGraphEmpty(unittest.TestCase):
+    """Real code-review-graph payloads must count as empty (else grep never releases)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import runpy
+        cls.fn = staticmethod(runpy.run_path(
+            os.path.join(PLUGIN_ROOT, "hook-scripts", "record-graph-empty.py"),
+            run_name="x")["response_is_empty"])
+
+    def test_query_graph_not_found(self):
+        txt = '{"status":"not_found","summary":"No node found matching \'zzz\'."}'
+        self.assertTrue(self.fn(txt))
+        self.assertTrue(self.fn({"content": [{"type": "text", "text": txt}]}))
+
+    def test_semantic_search_zero_results(self):
+        txt = ('{"status":"ok","query":"q","summary":"Found 0 node(s) matching \'q\'",'
+               '"results":[],"_hints":{}}')
+        self.assertTrue(self.fn(txt))
+
+    def test_non_empty_results_not_empty(self):
+        txt = '{"status":"ok","summary":"Found 1 node(s)","results":[{"name":"x"}]}'
+        self.assertFalse(self.fn(txt))
+
+
+class TestWorktreePartialGraph(unittest.TestCase):
+    """A fresh worktree's stub graph (only edited files) must not gate grep."""
+
+    def setUp(self):
+        import sqlite3
+        self.tmp = tempfile.mkdtemp(prefix="wt-test-")
+        self.main = os.path.join(self.tmp, "main")
+        self.wt = os.path.join(self.tmp, "wt")
+        g = lambda *a, cwd=self.main: subprocess.run(
+            ["git", *a], cwd=cwd, check=True, capture_output=True)
+        os.makedirs(self.main)
+        g("init", "-q", "-b", "main")
+        g("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "i")
+        g("worktree", "add", "-q", self.wt)
+        os.makedirs(os.path.join(self.wt, "lib"))
+        os.makedirs(os.path.join(self.wt, ".code-review-graph"))
+        conn = sqlite3.connect(os.path.join(self.wt, ".code-review-graph", "graph.db"))
+        conn.execute("CREATE TABLE nodes (id INTEGER)")
+        conn.executemany("INSERT INTO nodes VALUES (?)", [(i,) for i in range(10)])
+        conn.commit()
+        conn.close()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_partial_worktree_graph_allows_grep(self):
+        out, rc = run_hook("enforce-mcp-search", {
+            "tool_name": "Bash",
+            "tool_input": {"command": f"grep -rn tokenInput {self.wt}/lib/"},
+            "cwd": self.wt,
+        }, cwd=self.wt)
+        self.assertEqual(rc, 0)
+        self.assertEqual(out, "")
