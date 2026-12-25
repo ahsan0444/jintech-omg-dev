@@ -219,7 +219,7 @@ Agent(
 
   HARD RULES: no file reads (sed/cat/Read/head/tail/less/more), no full-file greps (grep -n "." / grep -c ""), no find-then-read. Paths and line ranges only. Stop when files identified.
 
-  PHASE 1 — Codebase discovery (MCP ONLY — grep is policy-blocked):
+  PHASE 1 — Codebase discovery (graph first; grep for strings, templates, config, or to confirm an empty result):
     Derive query terms using this priority:
       1. If USER_NOTES contains "KNOWN_COMPONENTS:": extract those component names — use first two as query terms.
       2. Else if USER_NOTES mentions specific file/module names: use those as query terms.
@@ -267,7 +267,7 @@ Agent(
 
   PHASE 3 — DB schema (only if DB=yes):
     Derive table/entity names from SUMMARY before running.
-    Prefer psql CLI (lower token cost). Fall back to mcp__postgres__query only if psql errors.
+    Prefer psql CLI (lower token cost). Fall back to mcp__postgres__execute_sql only if psql errors.
 
     a. Bash("psql -t -A -c \"SELECT column_name, data_type, is_nullable FROM information_schema.columns WHERE table_name = '<table_from_summary>' ORDER BY ordinal_position\" 2>/dev/null")
 

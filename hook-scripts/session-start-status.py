@@ -178,6 +178,13 @@ def main():
         'CLAUDE_PLUGIN_ROOT',
         os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     )
+    if sys.platform != 'win32':      # make hooks usable right after an update (venv symlink)
+        try:
+            sys.path.insert(0, os.path.join(plugin_root, 'servers'))
+            import _shared_venv
+            _shared_venv.link_if_ready(plugin_root)
+        except Exception:
+            pass
     refresh_product_graph(get_project_root(cwd), plugin_root)
     if sys.platform == 'win32':
         crg_in_plugin = os.path.join(plugin_root, 'servers', 'venv', 'Scripts', 'code-review-graph.exe')

@@ -1,3 +1,14 @@
+# CHANGES — jintech-omg-dev 1.6.1 → 1.6.2 (persistent shared venv, graph hint instead of grep block, read-only Postgres)
+
+Found by the fresh-session check of 1.6.1: both graph MCP servers timed out on first start after the update.
+- **`servers/_shared_venv.py`** (new) + `start-crg.py`, `start-product-graph.py`, `session-start-status.py` — the 1.5 GB venv lived inside the version-keyed plugin cache, so every update rebuilt it, the install outlived the 30 s MCP connect timeout and was killed, leaving a half-built venv (13 MB). The venv now lives in the persistent plugin data dir keyed by the requirements hash, is built once by a detached process, and `servers/venv` is a symlink to it. First start prints "reconnect with /mcp in a few minutes" instead of hanging.
+- **`hook-scripts/enforce-mcp-search.py`** — a leading `cd <dir> &&` / `;` is honoured, so `cd <worktree> && grep …` is judged in the worktree (it was judged in the session cwd and denied).
+- **`hook-scripts/enforce-mcp-search.py`** — now hints once per session instead of denying (`OMG_GRAPH_GATE=deny` restores blocking). 60 days of logs: 676 denials, 68% followed by a workaround, 42% with no grep on a covered folder. It also no longer returns `permissionDecision: allow`, which auto-approved everything chained after a sanctioned grep.
+- **Postgres MCP** — README and `/ticket` now use DBHub in read-only mode (`servers/dbhub-readonly.toml`). The archived `@modelcontextprotocol/server-postgres` ran `COMMIT; CREATE TABLE …` and `ROLLBACK; DELETE …` in a test despite its read-only mode.
+- **`tests/test_hooks.py`** — shared-venv linking and cd-into-worktree regressions.
+
+---
+
 # CHANGES — jintech-omg-dev 1.6.0 → 1.6.1 (upstream mattpocock/skills sync, investigator model)
 
 - **`skills/debug`, `skills/ticket`** — code-tracing / suspect-verification investigator calls no longer pass `model="haiku"` (a per-call model beats the agent's `model:`, so the sonnet default set in 1.6.0 was being overridden). Fetch-only calls (JAM, Jira, git, pr) stay haiku.

@@ -61,7 +61,7 @@ Agent(
   model="haiku",
   prompt="""
   Working directory: <REPO_ROOT>
-  MCP ONLY — grep is policy-blocked.
+  Graph first; grep for strings, templates, config, or to confirm an empty result.
 
   STEP 1 — Get high-level architecture:
     mcp__plugin_jintech-omg-dev_code-review-graph__get_architecture_overview_tool(repo_root="<REPO_ROOT>")
@@ -108,7 +108,7 @@ Agent(
   model="haiku",
   prompt="""
   Working directory: <REPO_ROOT>
-  MCP ONLY — grep is policy-blocked. Use in order:
+  Graph first; grep for strings, templates, config, or to confirm an empty result. Use in order:
     1. mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool(query="<term>", detail_level="minimal", repo_root="<REPO_ROOT>")
     2. If nodes returned and you need callers/callees:
        mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="callers_of", target="<node>", detail_level="minimal", repo_root="<REPO_ROOT>")

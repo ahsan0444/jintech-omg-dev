@@ -1,0 +1,15 @@
+# Read-only Postgres access for Claude. The connection string comes from DATABASE_URI.
+[[sources]]
+id = "db"
+dsn = "${DATABASE_URI}"
+lazy = true
+
+[[tools]]
+name = "execute_sql"
+source = "db"
+readonly = true
+max_rows = 500
+
+[[tools]]
+name = "search_objects"
+source = "db"

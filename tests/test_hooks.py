@@ -81,6 +81,8 @@ class TestEnforceMcpSearch(unittest.TestCase):
     """Build a throwaway git repo with a graph.db to exercise the deny path."""
 
     def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="crg-test-home-")
+        os.environ.update(OMG_GRAPH_GATE="deny", AGENT_OS_HOME=self.home)
         self.repo = tempfile.mkdtemp(prefix="crg-test-repo-")
         subprocess.run(["git", "init", "-q", self.repo], check=True, capture_output=True)
         os.makedirs(os.path.join(self.repo, ".code-review-graph"), exist_ok=True)
@@ -90,6 +92,34 @@ class TestEnforceMcpSearch(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.repo, ignore_errors=True)
+        shutil.rmtree(self.home, ignore_errors=True)
+        for k in ("OMG_GRAPH_GATE", "AGENT_OS_HOME"):
+            os.environ.pop(k, None)
+
+    def bash(self, cmd, session="s1"):
+        out, rc = run_hook("enforce-mcp-search", {"tool_name": "Bash", "session_id": session,
+                           "tool_input": {"command": cmd}, "cwd": self.repo}, cwd=self.repo)
+        self.assertEqual(rc, 0)
+        return out
+
+    def test_default_hints_once_and_never_blocks(self):
+        os.environ.pop("OMG_GRAPH_GATE")
+        first = parse_deny(self.bash("grep -rn foo lib/"))
+        self.assertNotIn("permissionDecision", first)
+        self.assertIn("query_graph_tool", first["additionalContext"])
+        self.assertEqual(self.bash("grep -rn bar lib/"), "")
+        self.assertNotEqual(self.bash("grep -rn foo lib/", session="s2"), "")
+
+    def test_never_auto_approves_a_command(self):
+        # An "allow" decision would approve everything chained after the grep.
+        for mode in ("hint", "deny"):
+            os.environ["OMG_GRAPH_GATE"] = mode
+            self.assertEqual(self.bash("grep -rn 'two words' lib/ ; touch x"), "")
+
+    def test_lib_outside_the_grep_segment_ignored(self):
+        self.assertEqual(self.bash("git log --oneline -5 -- lib | grep fix"), "")
+        self.assertEqual(self.bash("ls lib/ && grep -n foo views/x.tt"), "")
+        self.assertEqual(parse_deny(self.bash("ls && grep -rn foo lib/"))["permissionDecision"], "deny")
 
     def test_grep_tool_in_covered_dir_denied(self):
         out, rc = run_hook("enforce-mcp-search", {
@@ -721,3 +751,55 @@ class TestWorktreePartialGraph(unittest.TestCase):
         }, cwd=self.wt)
         self.assertEqual(rc, 0)
         self.assertEqual(out, "")
+
+
+class TestSharedVenv(unittest.TestCase):
+    """servers/venv must become a symlink to the persistent shared venv, not be rebuilt."""
+
+    def test_links_ready_shared_venv_and_replaces_partial(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "sv", os.path.join(PLUGIN_ROOT, "servers", "_shared_venv.py"))
+        sv = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sv)
+        tmp = tempfile.mkdtemp(prefix="sv-test-")
+        try:
+            root = os.path.join(tmp, "plugin")
+            os.makedirs(os.path.join(root, "servers", "venv", "bin"))   # partial venv
+            with open(os.path.join(root, "servers", "requirements.txt"), "w") as f:
+                f.write("x==1\n")
+            os.environ["CLAUDE_PLUGIN_DATA"] = os.path.join(tmp, "data")
+            self.assertFalse(sv.link_if_ready(root))                     # not ready yet
+            _, shared, venv = sv._paths(root)
+            os.makedirs(os.path.join(shared, "bin"))
+            open(os.path.join(shared, "bin", "code-review-graph"), "w").close()
+            open(os.path.join(shared, ".ready"), "w").close()
+            self.assertTrue(sv.link_if_ready(root))
+            self.assertTrue(os.path.islink(venv))
+        finally:
+            os.environ.pop("CLAUDE_PLUGIN_DATA", None)
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class TestCdCompoundCommand(TestWorktreePartialGraph):
+    """`cd <worktree> && grep ...` run from the main checkout must be judged in the worktree."""
+
+    def test_cd_into_partial_worktree_then_grep_allowed(self):
+        os.makedirs(os.path.join(self.main, "lib"), exist_ok=True)
+        os.makedirs(os.path.join(self.main, ".code-review-graph"), exist_ok=True)
+        open(os.path.join(self.main, ".code-review-graph", "graph.db"), "w").close()
+        out, rc = run_hook("enforce-mcp-search", {
+            "tool_name": "Bash",
+            "tool_input": {"command": f"cd {self.wt} && grep -rn tokenInput lib/"},
+            "cwd": self.main,
+        }, cwd=self.main)
+        self.assertEqual(rc, 0)
+        self.assertEqual(out, "")
+        os.environ["OMG_GRAPH_GATE"] = "deny"
+        self.addCleanup(os.environ.pop, "OMG_GRAPH_GATE", None)
+        out, rc = run_hook("enforce-mcp-search", {
+            "tool_name": "Bash",
+            "tool_input": {"command": "grep -rn tokenInput lib/"},
+            "cwd": self.main,
+        }, cwd=self.main)
+        self.assertEqual(parse_deny(out)["permissionDecision"], "deny")

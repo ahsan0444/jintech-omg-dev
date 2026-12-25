@@ -276,8 +276,10 @@ its plugins install by name (`<plugin>@claude-plugins-official`) with no `market
 ```bash
 # 4. Postgres MCP — DB lookups used by /db-script and investigations (same on all platforms).
 #    Connection string = your local omg-docker Postgres (defaults shown).
-claude mcp add postgres --scope user -- \
-  npx -y @modelcontextprotocol/server-postgres postgresql://pgdev:pgdev@localhost:5432/OMG
+#    Read-only: servers/dbhub-readonly.toml. Do not use @modelcontextprotocol/server-postgres: it is
+#    archived, and "COMMIT; <write>" escapes its read-only mode.
+claude mcp add postgres --scope user -e DATABASE_URI=postgresql://pgdev:pgdev@localhost:5432/OMG -- \
+  npx -y @bytebase/dbhub@2.6.0 --transport stdio --config "<path to this plugin>/servers/dbhub-readonly.toml"
 ```
 > `/plugin …`, `claude mcp add …`, `npx …`, and `node …` are identical on macOS, Linux, and
 > Windows. Only shell-specific bits differ (env vars, `cp`→`Copy-Item`, `~`→`$HOME`, paths).
@@ -328,7 +330,7 @@ All hooks register automatically from `hooks/hooks.json` when the plugin is enab
 | Hook | Event | What it does |
 |---|---|---|
 | `skill-router` | UserPromptSubmit | Matches natural-language prompts against `skill-routing-manifest.json` and injects a routing instruction (e.g. "create a PR" → `/pr`). Kill switch: `export CLAUDE_SKILL_ROUTER_DISABLED=1`. Override the manifest by copying it to `~/.claude/skill-routing-manifest.json` or setting `SKILL_ROUTER_MANIFEST_OVERRIDE`. Prefix a prompt with `\` to bypass routing once. |
-| `enforce-mcp-search` | PreToolUse (Grep/Bash) | **Steerable**, self-releasing: defaults grep inside `lib/` and `public/javascripts/` to the code-review-graph, but sanctions grep for literal/multi-word patterns, when the graph is stale (build SHA ≠ HEAD), and after a graph query for the same target returned empty (a one-shot, query-scoped breadcrumb). `views/` is exempt. A single source's silence is a proposal, not proof. |
+| `enforce-mcp-search` | PreToolUse (Grep/Bash) | **Hint, not a block**: on the first directory-wide grep in `lib/` or `public/javascripts/` per session, tells Claude which questions the code-review-graph answers better. The grep always runs. `OMG_GRAPH_GATE=deny` restores blocking, `off` silences it. A single source's silence is a proposal, not proof. |
 | `enforce-skill-usage` | PreToolUse (Bash) | Denies `gh pr create` (OMG uses Bitbucket) and points to `/pr`. |
 | `post-edit-update` | PostToolUse (Edit/Write) | Incremental `code-review-graph update` after source edits; also rebuilds the **product-graph** on `.tt`/`.scss`/`OMG*.pm` edits. Skips docs/config edits. |
 | `record-graph-empty` | PostToolUse (MCP graph tools) | Records a query-scoped breadcrumb when a code-review-graph / product-graph query returns empty, so `enforce-mcp-search` can sanction one follow-up grep for that target (TTL 15 min). |

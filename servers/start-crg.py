@@ -149,7 +149,16 @@ def _trigger_embed(repo_root: str) -> None:
 
 def main():
     if not os.path.exists(CRG_BIN):
-        install()
+        if sys.platform == 'win32':
+            install()
+        else:
+            import _shared_venv
+            if not _shared_venv.link_if_ready(PLUGIN_ROOT):
+                _shared_venv.install_detached(PLUGIN_ROOT)
+                print('[jintech-omg-dev] First-time install (~1.5 GB) is running in the background '
+                      '(once per requirements change, shared across plugin versions). Reconnect with '
+                      '/mcp in a few minutes. Log: <plugin data dir>/venv-install.log', file=sys.stderr)
+                sys.exit(1)
 
     # Auto-embed any registered repos that have a graph but no embeddings
     for repo in _find_repos_needing_embed():

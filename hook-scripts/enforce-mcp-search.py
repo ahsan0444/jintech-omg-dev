@@ -1,26 +1,23 @@
 #!/usr/bin/env python3
 """
-PreToolUse hook: keep code-review-graph as the DEFAULT for codebase search, but
-make the block STEERABLE and SELF-RELEASING so the graph's silence never reads as
-established absence (the false-confidence trap).
+PreToolUse hook: point codebase searches at code-review-graph without getting in the way.
 
-Graph-first, then grep is the BLESSED path. grep is sanctioned (not merely
-tolerated) when:
-  1. Pattern is literal/multi-word (contains whitespace) — CRG indexes symbols and
-     structure, not arbitrary substrings/comments, so grep is the right tool.
-  2. The active graph is STALE: its build SHA != current HEAD (branch switch / pull),
-     or, as a backstop, the graph.db is >3 days old. A fresh graph on a switched
-     branch is the danger case, so SHA-mismatch is the primary trigger.
-  3. A query-scoped breadcrumb exists: the graph was already queried for THIS target
-     and returned empty (recorded by record-graph-empty.py). Consumed on use —
-     one breadcrumb sanctions ONE grep for that target, then it's gone.
+Default mode "hint": the grep runs, and Claude is told once per session (per repo) that
+the graph answers structural questions. Until 1.6.2 this hook denied the grep. Over 60 days
+that produced 676 denials; 68% were followed by a workaround, not a graph query, and 42% had
+no grep on a covered folder at all. Set OMG_GRAPH_GATE=deny to restore blocking, or =off.
 
-Covered dirs: lib/ (perl) and public/javascripts/ (js) — well-indexed structurally.
-t/ is NOT blocked: CRG indexes it only thinly (a couple of nodes), so blocking grep
-there would manufacture false absence.
+Never returns permissionDecision "allow": that would auto-approve the whole command,
+including anything chained after the grep.
 
-Output contract (PreToolUse JSON): deny or allow with a visible reason; otherwise
-silent exit 0. Fail-open on any error.
+Only the segments of a command that actually run grep are examined. Not considered:
+single files or file globs, literal/multi-word patterns, a stale graph, a worktree with a
+partial graph, and targets the graph already came back empty for (record-graph-empty.py).
+
+Covered dirs: lib/ (perl) and public/javascripts/ (js), which are well indexed.
+
+Output contract (PreToolUse JSON): additionalContext or deny; otherwise silent exit 0.
+Fail-open on any error.
 """
 import json
 import os
@@ -264,31 +261,43 @@ def deny(reason):
     sys.exit(0)
 
 
-def allow(reason):
+def hint_once(project_root, session_id):
+    """Say it once per session and repo; repeating it on every grep is noise."""
+    mark = os.path.join(_cache_dir(), 'graph-hint-%s.json' % re.sub(r'[^\w-]', '', session_id or 'default'))
+    try:
+        with open(mark) as f:
+            seen = json.load(f)
+    except Exception:
+        seen = []
+    if project_root in seen:
+        sys.exit(0)
+    try:
+        os.makedirs(os.path.dirname(mark), exist_ok=True)
+        with open(mark, 'w') as f:
+            json.dump(seen + [project_root], f)
+    except OSError:
+        pass
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
-        "permissionDecision": "allow",
-        "permissionDecisionReason": reason}}))
+        "additionalContext": (
+            "For callers, callees, imports or finding a function by meaning in %s, the "
+            "code-review-graph tools (query_graph_tool, semantic_search_nodes_tool, repo_root=that path) "
+            "are cheaper than grep. They do not index strings, comments, templates, SQL or config: "
+            "use grep for those, and to confirm an empty graph result." % project_root)}}))
     sys.exit(0)
 
 
-def gated_deny(project_root, session_id, pattern_text):
-    """Apply the self-release gates in order; deny only if none sanction the grep."""
-    # 1. literal / multi-word pattern
+def gate(project_root, session_id, pattern_text):
+    mode = os.environ.get('OMG_GRAPH_GATE', 'hint')
+    if mode == 'off':
+        sys.exit(0)
     if pattern_text and re.search(r'\s', pattern_text.strip()):
-        allow("graph-then-grep: literal/multi-word pattern — code-review-graph indexes "
-              "symbols/structure, not substrings or comments. grep is the sanctioned tool here.")
-    # 2. staleness (SHA-first)
-    st = graph_staleness(project_root)
-    if st:
-        allow(f"graph-then-grep: {st}. grep sanctioned to verify against current code; "
-              f"rebuild with `code-review-graph update` to restore graph-first.")
-    # 3. query-scoped breadcrumb (consume on use)
-    tgt = consume_breadcrumb(session_id, pattern_text)
-    if tgt:
-        allow(f"graph-then-grep: the graph was already queried for '{tgt}' and returned "
-              f"empty — grep sanctioned to confirm absence (one-shot, scoped to this target).")
-    deny(block_message(project_root))
+        sys.exit(0)  # literal text: grep is the right tool
+    if graph_staleness(project_root) or consume_breadcrumb(session_id, pattern_text):
+        sys.exit(0)
+    if mode == 'deny':
+        deny(block_message(project_root))
+    hint_once(project_root, session_id)
 
 
 # ---------------------------------------------------------------- bash pattern extract
@@ -307,6 +316,18 @@ def bash_grep_pattern(cmd):
             continue  # looks like a path, not the pattern
         return tok
     return ''
+
+
+def effective_cwd(cwd, cmd):
+    """Directory a command really runs in: honour a leading `cd <dir> &&|;` so
+    `cd <worktree> && grep ...` is judged against the worktree, not the session cwd."""
+    m = re.match(r"""\s*cd\s+("[^"]+"|'[^']+'|\S+)\s*(?:&&|;)""", cmd)
+    if m:
+        target = os.path.expanduser(m.group(1).strip('\'"'))
+        full = os.path.normpath(os.path.join(cwd, target))
+        if os.path.isdir(full):
+            return full
+    return cwd
 
 
 # ---------------------------------------------------------------- main
@@ -334,6 +355,9 @@ def main():
     else:
         sys.exit(0)
 
+    if tool == 'Bash':
+        cwd = effective_cwd(cwd, tool_input.get('command', ''))
+
     project_root = find_active_repo(cwd)
     if not project_root:
         sys.exit(0)
@@ -359,11 +383,13 @@ def main():
         path = tool_input.get('path', '')
         if path and (covered_abs(path)
                      or (cwd_in_repo and not os.path.isabs(path) and covered_rel(path))):
-            gated_deny(project_root, session_id, tool_input.get('pattern', ''))
+            gate(project_root, session_id, tool_input.get('pattern', ''))
     elif tool == 'Bash':
         cmd = tool_input.get('command', '')
         hits = []
-        for tok in cmd.split():
+        # Only segments that run grep count: "lib" elsewhere in the command is irrelevant.
+        greps = [s for s in re.split(r'&&|\|\||[;|\n]', cmd) if re.match(r'\s*(?:\w+=\S*\s+)*(?:git\s+)?[ef]?grep\b', s)]
+        for tok in ' '.join(greps).split():
             t = tok.strip('\'";,')
             if not t:
                 continue
@@ -375,7 +401,7 @@ def main():
         if hits:
             if all(re.search(r'\.\w{1,4}$', t) for t in hits):
                 sys.exit(0)  # single-file / file-glob greps allowed
-            gated_deny(project_root, session_id, bash_grep_pattern(cmd))
+            gate(project_root, session_id, bash_grep_pattern(' ; '.join(greps)))
 
     sys.exit(0)
 

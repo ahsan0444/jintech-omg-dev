@@ -66,6 +66,13 @@ def _ensure_deps(py):
 
 
 def main():
+    if sys.platform != 'win32' and not os.path.exists(PYTHON_BIN):
+        import _shared_venv
+        if not _shared_venv.link_if_ready(PLUGIN_ROOT):
+            _shared_venv.install_detached(PLUGIN_ROOT)
+            print('[jintech-omg-dev] Shared venv installing in the background — reconnect with /mcp '
+                  'in a few minutes.', file=sys.stderr)
+            sys.exit(1)
     py = _venv_python()
     _ensure_deps(py)
     if not os.path.exists(SERVE):

@@ -130,7 +130,7 @@ Agent(
 
   HARD RULES: no file reads (sed/cat/Read/head/tail/less/more), no full-file greps (grep -n "." or grep -c ""), no find-then-read. Return paths and line ranges only.
 
-  PHASE 1 — Find the entry point (MCP ONLY — grep is policy-blocked):
+  PHASE 1 — Find the entry point (graph first; grep for strings, templates, config, or to confirm an empty result):
     mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool(query="<most specific noun from symptom>", detail_level="minimal", repo_root="<REPO_ROOT>")
     If 0 results:
       mcp__plugin_jintech-omg-dev_code-review-graph__traverse_graph_tool(query="<broader term>", mode="bfs", depth=2, repo_root="<REPO_ROOT>")
@@ -228,7 +228,7 @@ Agent(
     Bash("grep -n '<route keyword from symptom>' <REPO_ROOT>/lib/OMG*.pm")
       (explicit-file grep — permitted; route paths are strings the graph does not index)
     mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool(query="<controller or helper name>", repo_root="<REPO_ROOT>")
-      (directory-wide Grep into lib/ is hook-blocked — use MCP for symbol lookups)
+      (prefer the graph for symbol lookups; a directory-wide Grep into lib/ is for literal text)
 
   PHASE 2 — DB function if relevant (2 calls, only if query/data issue):
     Bash("psql -t -A -c \"SELECT proname, pg_get_function_arguments(oid) FROM pg_proc WHERE proname ILIKE '%<entity>%' ORDER BY proname\" 2>/dev/null")

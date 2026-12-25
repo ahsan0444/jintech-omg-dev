@@ -91,7 +91,7 @@ Agent(
 
   HARD RULES: no file reads (sed/cat/Read/head/tail/less/more), no full-file greps (grep -n "." / grep -c ""), no find-then-read. Paths and line ranges only.
 
-  MCP ONLY — grep is policy-blocked.
+  Graph first; grep for strings, templates, config, or to confirm an empty result.
   mcp__plugin_jintech-omg-dev_code-review-graph__traverse_graph_tool(query="<broader keyword>", mode="bfs", depth=3, repo_root="<REPO_ROOT>")
   mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool(query="<alternative term>", detail_level="minimal", repo_root="<REPO_ROOT>")
 
