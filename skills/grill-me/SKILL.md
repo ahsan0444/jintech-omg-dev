@@ -67,11 +67,11 @@ Agent(
     mcp__plugin_jintech-omg-dev_code-review-graph__get_architecture_overview_tool(repo_root="<REPO_ROOT>")
     → communities, hub nodes, dominant flows
 
-  STEP 2 — If the ticket mentions a specific domain/feature, find its community:
+  STEP 2 — If the ticket mentions a specific domain/feature, find its subsystem:
     mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool(query="<key noun from ticket title>", detail_level="minimal", repo_root="<REPO_ROOT>")
-    If a node is returned:
-    mcp__plugin_jintech-omg-dev_code-review-graph__get_community_tool(node="<node name>", repo_root="<REPO_ROOT>")
-    → reveals which subsystem owns this feature and its main dependencies
+    The folder under lib/ in a returned file path is the subsystem that owns the feature.
+    mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="callees_of", target="<node>", detail_level="minimal", repo_root="<REPO_ROOT>")
+    → its main dependencies
 
   STEP 3 — Surface suggested investigation angles:
     mcp__plugin_jintech-omg-dev_code-review-graph__get_suggested_questions_tool(repo_root="<REPO_ROOT>")
@@ -113,9 +113,9 @@ Agent(
     2. If nodes returned and you need callers/callees:
        mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="callers_of", target="<node>", detail_level="minimal", repo_root="<REPO_ROOT>")
     3. If 0 results from step 1:
-       mcp__plugin_jintech-omg-dev_code-review-graph__traverse_graph_tool(query="<term>", mode="bfs", depth=2, repo_root="<REPO_ROOT>")
+       mcp__plugin_jintech-omg-dev_code-review-graph__traverse_graph_tool(query="<term>", mode="bfs", depth=1, repo_root="<REPO_ROOT>")
     4. If exploring which subsystem owns a component:
-       mcp__plugin_jintech-omg-dev_code-review-graph__get_community_tool(node="<node name>", repo_root="<REPO_ROOT>")
+       the folder under lib/ in the node's file path names it.
   Return: file paths and module names only — no file contents.
   """
 )

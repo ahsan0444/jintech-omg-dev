@@ -133,25 +133,18 @@ Agent(
   PHASE 1 — Find the entry point (graph first; grep for strings, templates, config, or to confirm an empty result):
     mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool(query="<most specific noun from symptom>", detail_level="minimal", repo_root="<REPO_ROOT>")
     If 0 results:
-      mcp__plugin_jintech-omg-dev_code-review-graph__traverse_graph_tool(query="<broader term>", mode="bfs", depth=2, repo_root="<REPO_ROOT>")
+      mcp__plugin_jintech-omg-dev_code-review-graph__traverse_graph_tool(query="<broader term>", mode="bfs", depth=1, repo_root="<REPO_ROOT>")
     Stop as soon as entry point file + line is identified.
 
-  PHASE 1.5 — Named flow lookup (1 call, run after entry point found):
-    mcp__plugin_jintech-omg-dev_code-review-graph__list_flows_tool(repo_root="<REPO_ROOT>")
-    → if a named flow matches the symptom domain (e.g. "booking", "payment", "auth"), fetch it:
-    mcp__plugin_jintech-omg-dev_code-review-graph__get_flow_tool(flow_name="<matching flow name>", repo_root="<REPO_ROOT>")
-    → returns the full ordered node sequence for that flow — use this to map send→receive→effect without hop-by-hop graph queries.
-    Skip if no matching named flow found.
+  PHASE 1.5 — Routes that reach the entry point (1 call):
+    Bash: python3 "${CLAUDE_PLUGIN_ROOT}/servers/graph_routes.py" "<REPO_ROOT>" <module::function>
+    → routes with the call chain down to the function — use this to map request→receive→effect.
 
   PHASE 2 — Trace to the broken layer (3-4 calls, MCP ONLY):
     Follow the call chain one hop at a time using graph queries:
       mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="callees_of", target="<entry point node>", detail_level="minimal", repo_root="<REPO_ROOT>")
       mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="callers_of", target="<receiver node>", detail_level="minimal", repo_root="<REPO_ROOT>")
     Map: Sender → what it calls → Receiver → what it reads or returns → Side effect (DOM, DB write, event)
-
-    If the chain involves multi-step logic or the divergence point is still unclear:
-      mcp__plugin_jintech-omg-dev_code-review-graph__get_affected_flows_tool(node="<entry point node>", repo_root="<REPO_ROOT>")
-      Returns criticality-ranked execution flows the node participates in — use to pinpoint which flow deviates.
 
     Check for unexpected coupling (1 call, only if divergence is still unclear after callees/callers):
       mcp__plugin_jintech-omg-dev_code-review-graph__get_surprising_connections_tool(repo_root="<REPO_ROOT>")

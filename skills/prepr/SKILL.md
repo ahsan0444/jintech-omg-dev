@@ -153,8 +153,11 @@ Agent(
 
   PHASE 2 — Blast radius (only for files that score high-risk in Phase 1):
     For each high-risk file:
-    mcp__plugin_jintech-omg-dev_code-review-graph__get_impact_radius_tool(node="<high-risk node name>", repo_root="<REPO_ROOT>")
-    Returns all nodes that transitively depend on this node.
+    mcp__plugin_jintech-omg-dev_code-review-graph__get_impact_radius_tool(changed_files=["<file>"], max_depth=1, detail_level="minimal", repo_root="<REPO_ROOT>")
+    Direct dependents only. Do not raise max_depth: at 2, shared helpers pull in most of the repo.
+    For each changed function in that file:
+    Bash: python3 "${CLAUDE_PLUGIN_ROOT}/servers/graph_routes.py" "<REPO_ROOT>" <module::function>
+    Lists the routes that reach it, nearest first.
 
   Return schema only (no prose):
 

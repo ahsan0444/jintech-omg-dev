@@ -17,11 +17,11 @@ Agent(
   Changed Perl files: <list from Step 0>
   Repo root: <REPO_ROOT>
 
-  PHASE 0 — Graph-based structural review (MCP, 1-3 calls, run before linting):
-    For each changed Perl file (use module basename as node name):
-    mcp__plugin_jintech-omg-dev_code-review-graph__get_review_context_tool(node="<module_basename>", repo_root="<REPO_ROOT>")
-    → surfaces the node's role, its callers, callees, and any known complexity flags.
-    Flag nodes with >10 callers as WARNING (high-impact change).
+  PHASE 0 — Graph-based structural review (MCP, one call per changed function, run before linting):
+    For each function changed in a Perl file:
+    mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="callers_of", target="<absolute file path>::<function>", detail_level="minimal", repo_root="<REPO_ROOT>")
+    → result_count is the number of call sites.
+    Flag functions with >10 callers as WARNING (high-impact change).
 
     mcp__plugin_jintech-omg-dev_code-review-graph__find_large_functions_tool(repo_root="<REPO_ROOT>")
     → check if any changed files contain functions flagged as overly large/complex.

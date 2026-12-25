@@ -689,8 +689,6 @@ class TestSessionEndCapture(unittest.TestCase):
         self.assertEqual(out, "")
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TestRecordGraphEmpty(unittest.TestCase):
@@ -753,6 +751,127 @@ class TestWorktreePartialGraph(unittest.TestCase):
         self.assertEqual(out, "")
 
 
+SERVERS = os.path.join(PLUGIN_ROOT, "servers")
+
+
+class TestGraphAccuracy(unittest.TestCase):
+    """Linker, route tracer and answer check on a tiny Perl repo with the graph's own quirk:
+    calls stored as module::function, functions stored under their file path."""
+
+    def setUp(self):
+        import sqlite3
+        self.r = os.path.realpath(tempfile.mkdtemp(prefix="graph-acc-"))
+        self.addCleanup(shutil.rmtree, self.r, True)
+        src = {
+            "lib/a/a_helper.pm": "package a_helper;\nsub get { local_one() }\nsub local_one { 1 }\n1;\n",
+            "lib/b/b_helper.pm": "package b_helper;\nsub get { 1 }\n1;\n",
+            "lib/a/a_controller.pm": "package a_controller;\nsub show { a_helper::get(1) }\n# a_helper::get( in a comment\n1;\n",
+            "lib/OMG.pm": 'package OMG;\nget "/a/show" => \\&a_controller::show;\n1;\n',
+            "views/a.tt": "<script>function onlyHere() {}</script>\n",
+        }
+        for f, body in src.items():
+            os.makedirs(os.path.dirname(os.path.join(self.r, f)), exist_ok=True)
+            with open(os.path.join(self.r, f), "w") as h:
+                h.write(body)
+        subprocess.run(["git", "init", "-q", self.r], check=True)
+        subprocess.run(["git", "-C", self.r, "add", "."], check=True)
+        os.makedirs(self.r + "/.code-review-graph")
+        self.db = self.r + "/.code-review-graph/graph.db"
+        c = sqlite3.connect(self.db)
+        c.executescript("CREATE TABLE nodes(id INTEGER PRIMARY KEY, kind, name, qualified_name, file_path);"
+                        "CREATE TABLE edges(id INTEGER PRIMARY KEY, kind, source_qualified, target_qualified, file_path, line);"
+                        "CREATE TABLE embeddings(qualified_name);")
+        n = lambda kind, name, f: c.execute("INSERT INTO nodes(kind,name,qualified_name,file_path) VALUES(?,?,?,?)",
+                                            (kind, name, self.q(f, name), self.r + "/" + f))
+        for f, mod, fns in (("lib/a/a_helper.pm", "a_helper", ("get", "local_one")), ("lib/b/b_helper.pm", "b_helper", ("get",)),
+                            ("lib/a/a_controller.pm", "a_controller", ("show",))):
+            n("Class", mod, f)
+            for x in fns:
+                n("Function", x, f)
+        e = lambda s, t, f: c.execute("INSERT INTO edges(kind,source_qualified,target_qualified,file_path,line) VALUES('CALLS',?,?,?,2)",
+                                      (s, t, self.r + "/" + f))
+        e(self.q("lib/a/a_controller.pm", "show"), "a_helper::get", "lib/a/a_controller.pm")
+        e(self.q("lib/a/a_helper.pm", "get"), "local_one", "lib/a/a_helper.pm")
+        e(self.q("lib/a/a_helper.pm", "get"), "unknown::thing", "lib/a/a_helper.pm")
+        c.executemany("INSERT INTO embeddings VALUES(?)", [("/gone.pm::x",), (self.q("lib/b/b_helper.pm", "get"),)])
+        c.commit()
+        c.close()
+
+    def q(self, f, name):
+        return "%s/%s::%s" % (self.r, f, name)
+
+    def link(self):
+        return subprocess.run([sys.executable, SERVERS + "/link_perl_calls.py", self.db], capture_output=True, text=True).stdout.strip()
+
+    def test_linker_links_only_what_is_certain_and_can_rerun(self):
+        import sqlite3
+        self.assertEqual(self.link(), "linked 2 calls, dropped 1 stale embeddings")
+        self.assertEqual(self.link(), "linked 0 calls, dropped 0 stale embeddings")
+        got = {t for (t,) in sqlite3.connect(self.db).execute("SELECT target_qualified FROM edges")}
+        self.assertEqual(got, {self.q("lib/a/a_helper.pm", "get"), self.q("lib/a/a_helper.pm", "local_one"), "unknown::thing"})
+
+    def test_routes_follow_callers_up_and_ask_when_ambiguous(self):
+        self.link()
+        run = lambda fn: subprocess.run([sys.executable, SERVERS + "/graph_routes.py", self.r, fn], capture_output=True, text=True)
+        out = run("local_one").stdout
+        self.assertIn("GET /a/show", out)
+        self.assertIn("a_controller::show -> a_helper::get -> a_helper::local_one", out)
+        self.assertIn("name the module", run("get").stderr)
+
+    def check(self, answer, wrap=lambda s: [{"type": "text", "text": s}], target="x"):
+        out, rc = run_hook("graph-check-answer", {
+            "tool_name": "mcp__x_code-review-graph__query_graph_tool", "cwd": self.r,
+            "tool_input": {"pattern": "callers_of", "target": target, "repo_root": self.r},
+            "tool_response": wrap(json.dumps(answer))})
+        self.assertEqual(rc, 0)
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+    def test_wrong_answer_is_flagged_and_right_one_is_not(self):
+        a = {"status": "ok", "target": self.q("lib/a/a_helper.pm", "get"), "result_count": 0, "results": []}
+        for wrap in (lambda s: [{"type": "text", "text": s}], lambda s: s, lambda s: {"content": [{"type": "text", "text": s}]}):
+            text = self.check(a, wrap)
+            self.assertIn("lib/a/a_controller.pm:2", text)
+            self.assertNotIn(":3", text)          # the comment
+        right = dict(a, result_count=1, results=[{"name": "show", "file_path": self.r + "/lib/a/a_controller.pm"}])
+        self.assertEqual(self.check(right), "")
+        other = {"status": "ok", "target": self.q("lib/b/b_helper.pm", "get"), "result_count": 0, "results": []}
+        self.assertEqual(self.check(other), "")   # same name, other module
+
+    def test_route_reference_and_template_function_are_reported(self):
+        a = {"status": "ok", "target": self.q("lib/a/a_controller.pm", "show"), "result_count": 0, "results": []}
+        self.assertIn("lib/OMG.pm:2", self.check(a))
+        self.assertIn("views/a.tt:1", self.check({"status": "not_found"}, target="onlyHere"))
+
+    def test_signature_sees_edits_reverts_and_new_files(self):
+        sys.path.insert(0, SERVERS)
+        import graph_fresh
+        f = self.r + "/lib/b/b_helper.pm"
+        st, one = os.stat(f), graph_fresh.signature(self.r)
+        with open(f, "a") as h:
+            h.write("sub extra { 1 }\n")
+        two = graph_fresh.signature(self.r)
+        os.truncate(f, st.st_size)
+        os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
+        self.assertNotEqual(one, two)
+        self.assertEqual(one, graph_fresh.signature(self.r))
+        open(self.r + "/lib/new.pm", "w").close()
+        self.assertNotEqual(one, graph_fresh.signature(self.r))
+        self.assertFalse(graph_fresh.is_fresh(self.r))
+
+
+@unittest.skipUnless(os.path.exists(os.path.join(SERVERS, "venv", "bin", "python3")), "needs the plugin venv")
+class TestGraphBeforeQuery(TestGraphAccuracy):
+    def ask(self, tool, root):
+        out, rc = run_hook("graph-before-query", {"tool_name": "mcp__x_code-review-graph__" + tool, "cwd": root, "tool_input": {"repo_root": root}})
+        self.assertEqual(rc, 0)
+        return json.loads(out)["hookSpecificOutput"] if out else {}
+
+    def test_no_graph_and_flow_tools_are_refused(self):
+        self.assertIn("graph_routes.py", self.ask("get_affected_flows_tool", self.r)["permissionDecisionReason"])
+        shutil.rmtree(self.r + "/.code-review-graph")
+        self.assertEqual(self.ask("query_graph_tool", self.r)["permissionDecision"], "deny")
+
+
 class TestSharedVenv(unittest.TestCase):
     """servers/venv must become a symlink to the persistent shared venv, not be rebuilt."""
 
@@ -803,3 +922,7 @@ class TestCdCompoundCommand(TestWorktreePartialGraph):
             "cwd": self.main,
         }, cwd=self.main)
         self.assertEqual(parse_deny(out)["permissionDecision"], "deny")
+
+
+if __name__ == "__main__":
+    unittest.main()

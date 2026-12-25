@@ -1,24 +1,16 @@
 #!/usr/bin/env python3
 """
-PostToolUse hook: run an incremental code-review-graph update after Edit/Write.
+PostToolUse hook: rebuild the product graph after a route, template or style edit.
 
-Improvements over v1:
-  - Reads the hook input and skips non-source files (.md, .json, .planning/ etc.)
-    instead of running a graph update after every documentation edit.
-  - Uses the edited file's location (not just cwd) to find the repo root, so
-    edits made from a parent directory still trigger the right repo's update.
+The code graph is not updated here: graph-before-query.py refreshes it right before each query,
+which also covers edits made outside Claude and does not slow every edit down.
 
 Exits 0 silently in every failure mode — safe for any project on any OS.
 """
 import json
 import os
-import shutil
 import subprocess
 import sys
-
-# Extensions code-review-graph actually parses — skip everything else.
-SOURCE_EXTS = {'.pm', '.pl', '.t', '.js', '.mjs', '.ts', '.tsx', '.py', '.sql'}
-
 
 def get_project_root(start_dir):
     try:
@@ -119,40 +111,6 @@ def main():
 
     # Product graph: refresh on .tt/.scss/route-file edits (independent of CRG's source exts).
     refresh_product_graph(project_root, file_path)
-
-    # code-review-graph only parses its own source extensions.
-    if file_path:
-        ext = os.path.splitext(file_path)[1].lower()
-        if ext not in SOURCE_EXTS:
-            sys.exit(0)
-    if not project_root:
-        sys.exit(0)
-
-    graph_db = os.path.join(project_root, '.code-review-graph', 'graph.db')
-    if not os.path.exists(graph_db):
-        sys.exit(0)
-
-    # Resolve CRG binary — plugin venv first, then PATH
-    plugin_root = os.environ.get(
-        'CLAUDE_PLUGIN_ROOT',
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    )
-    if sys.platform == 'win32':
-        crg_in_plugin = os.path.join(plugin_root, 'servers', 'venv', 'Scripts', 'code-review-graph.exe')
-    else:
-        crg_in_plugin = os.path.join(plugin_root, 'servers', 'venv', 'bin', 'code-review-graph')
-
-    crg = crg_in_plugin if os.path.exists(crg_in_plugin) else shutil.which('code-review-graph')
-    if not crg:
-        sys.exit(0)
-
-    try:
-        subprocess.run(
-            [crg, 'update', '--skip-flows'],
-            cwd=project_root, capture_output=True, timeout=50
-        )
-    except Exception:
-        pass
 
     sys.exit(0)
 

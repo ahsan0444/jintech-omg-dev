@@ -11,7 +11,7 @@ Never returns permissionDecision "allow": that would auto-approve the whole comm
 including anything chained after the grep.
 
 Only the segments of a command that actually run grep are examined. Not considered:
-single files or file globs, literal/multi-word patterns, a stale graph, a worktree with a
+single files or file globs, literal/multi-word patterns, a worktree with a
 partial graph, and targets the graph already came back empty for (record-graph-empty.py).
 
 Covered dirs: lib/ (perl) and public/javascripts/ (js), which are well indexed.
@@ -39,7 +39,6 @@ else:
 # t/ removed — CRG indexes it too thinly to justify blocking grep there.
 # (^|sep) so relative paths like "lib/foo" are pre-filtered too, not just absolute.
 MCP_COVERED = re.compile(r'(^|[/\\])(lib|public[/\\]javascripts)([/\\]|$)')
-STALE_AGE_DAYS = 3
 PARTIAL_NODES = 500   # a real OMG graph has ~56k nodes; worktree stubs have <300
 BREADCRUMB_TTL = 15 * 60
 
@@ -128,43 +127,6 @@ def find_active_repo(cwd):
         if _within(cwd_real, repo) or _within(repo, cwd_real):
             return repo
     return None
-
-
-# ---------------------------------------------------------------- staleness (SHA-first)
-def graph_staleness(project_root):
-    """Return a sanctioning reason string if the graph is stale, else ''.
-
-    Primary signal: graph build SHA != current HEAD (branch switch / pull since
-    build). Backstop: graph.db older than STALE_AGE_DAYS.
-    """
-    db = os.path.join(project_root, '.code-review-graph', 'graph.db')
-    if not os.path.exists(db):
-        return ''
-    # SHA mismatch
-    try:
-        import sqlite3
-        conn = sqlite3.connect(db)
-        row = conn.execute(
-            "SELECT value FROM metadata WHERE key='git_head_sha'").fetchone()
-        conn.close()
-        build_sha = (row[0] if row else '') or ''
-        head = subprocess.run(['git', '-C', project_root, 'rev-parse', 'HEAD'],
-                              capture_output=True, text=True, timeout=5)
-        head_sha = head.stdout.strip() if head.returncode == 0 else ''
-        if build_sha and head_sha and build_sha != head_sha:
-            return (f"graph was built at {build_sha[:10]} but HEAD is now "
-                    f"{head_sha[:10]} (branch switch / pull) — it may not index "
-                    f"current code")
-    except Exception:
-        pass
-    # age backstop
-    try:
-        age_days = (time.time() - os.path.getmtime(db)) / 86400.0
-        if age_days > STALE_AGE_DAYS:
-            return f"graph.db is {int(age_days)} days old"
-    except Exception:
-        pass
-    return ''
 
 
 # ---------------------------------------------------------------- breadcrumbs
@@ -282,7 +244,7 @@ def hint_once(project_root, session_id):
         "additionalContext": (
             "For callers, callees, imports or finding a function by meaning in %s, the "
             "code-review-graph tools (query_graph_tool, semantic_search_nodes_tool, repo_root=that path) "
-            "are cheaper than grep. They do not index strings, comments, templates, SQL or config: "
+            "are cheaper than grep, and are refreshed and checked against the source on each call. They do not index strings, comments, templates, SQL or config: "
             "use grep for those, and to confirm an empty graph result." % project_root)}}))
     sys.exit(0)
 
@@ -293,7 +255,7 @@ def gate(project_root, session_id, pattern_text):
         sys.exit(0)
     if pattern_text and re.search(r'\s', pattern_text.strip()):
         sys.exit(0)  # literal text: grep is the right tool
-    if graph_staleness(project_root) or consume_breadcrumb(session_id, pattern_text):
+    if consume_breadcrumb(session_id, pattern_text):
         sys.exit(0)
     if mode == 'deny':
         deny(block_message(project_root))

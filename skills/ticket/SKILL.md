@@ -233,10 +233,10 @@ Agent(
     mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="callers_of", target="<node>", detail_level="minimal", repo_root="<REPO_ROOT>")
 
     If nodes are returned and the ticket involves multi-step logic or data flow:
-    mcp__plugin_jintech-omg-dev_code-review-graph__get_affected_flows_tool(node="<most relevant node>", repo_root="<REPO_ROOT>")  ← surfaces which execution flows the node participates in — informs impact scope
+    Bash: python3 "${CLAUDE_PLUGIN_ROOT}/servers/graph_routes.py" "<REPO_ROOT>" <module::function>  ← lists the routes that reach it — informs impact scope
 
     If both searches return 0 results → broaden:
-    mcp__plugin_jintech-omg-dev_code-review-graph__traverse_graph_tool(query="<broader keyword>", mode="bfs", depth=2, repo_root="<REPO_ROOT>")
+    mcp__plugin_jintech-omg-dev_code-review-graph__traverse_graph_tool(query="<broader keyword>", mode="bfs", depth=1, repo_root="<REPO_ROOT>")
 
     If DB=yes (ticket touches both app and database):
     mcp__plugin_jintech-omg-dev_code-review-graph__cross_repo_search_tool(query="<entity name from ticket>", repo_roots=["<REPO_ROOT>", "<DB_COMPANION>"])

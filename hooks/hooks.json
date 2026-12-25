@@ -41,6 +41,16 @@
             "timeout": 20
           }
         ]
+      },
+      {
+        "matcher": "mcp__.*(code-review-graph|product-graph)__",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hook-scripts/run-hook.py\" graph-before-query",
+            "timeout": 45
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -71,6 +81,11 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hook-scripts/run-hook.py\" record-graph-empty",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hook-scripts/run-hook.py\" graph-check-answer",
+            "timeout": 15
           }
         ]
       }

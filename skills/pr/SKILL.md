@@ -223,10 +223,10 @@ Agent(
     mcp__plugin_jintech-omg-dev_code-review-graph__detect_changes_tool(changed_files=["<file1>", "<file2>", ...], repo_root="<REPO_ROOT>")
     If graph absent or tool errors: return RISK_TIER: unknown and stop.
 
-  PHASE 2 — Affected flows (only for high-risk nodes from Phase 1):
+  PHASE 2 — Affected routes (only for high-risk nodes from Phase 1):
     For the single highest-risk node:
-    mcp__plugin_jintech-omg-dev_code-review-graph__get_affected_flows_tool(node="<highest risk node>", repo_root="<REPO_ROOT>")
-    → returns execution flows this change participates in.
+    Bash: python3 "${CLAUDE_PLUGIN_ROOT}/servers/graph_routes.py" "<REPO_ROOT>" <module::function>
+    → lists the routes that reach this function, nearest first.
 
   Return schema only (no prose):
 

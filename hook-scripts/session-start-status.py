@@ -122,29 +122,19 @@ def _spawn_once(key, cmd, cwd):
         return False
 
 
-def refresh_code_graph(crg, project_root):
-    """Catch the graph up to HEAD after a pull / branch switch / commit.
-
-    Uses the graph's own build SHA as the diff base so a branch switch is
-    covered (default base HEAD~1 would miss it). Worktrees are skipped: their
-    graph is a per-checkout stub; the hook lets grep through there instead."""
-    db = os.path.join(project_root, '.code-review-graph', 'graph.db')
-    if not os.path.exists(db) or _main_checkout(project_root) != project_root:
+def refresh_code_graph(plugin_root, project_root):
+    """Catch the graph up in the background, so the first query does not have to wait."""
+    if sys.platform == 'win32' or not os.path.exists(os.path.join(project_root, '.code-review-graph', 'graph.db')):
         return
     try:
-        conn = sqlite3.connect(db)
-        row = conn.execute("SELECT value FROM metadata WHERE key='git_head_sha'").fetchone()
-        conn.close()
-        base = (row[0] if row else '') or ''
-        head = subprocess.run(['git', '-C', project_root, 'rev-parse', 'HEAD'],
-                              capture_output=True, text=True, timeout=5).stdout.strip()
-        known = base and subprocess.run(['git', '-C', project_root, 'cat-file', '-e', base],
-                                        capture_output=True, timeout=5).returncode == 0
-        if known and head and base != head:
-            if _spawn_once('crg-' + os.path.basename(project_root),
-                           [crg, 'update', '--skip-flows', '--base', base], project_root):
-                print(f'[jintech-omg-dev] code-review-graph was at {base[:10]}, HEAD {head[:10]}'
-                      f' — refreshing in background.')
+        sys.path.insert(0, os.path.join(plugin_root, 'servers'))
+        import graph_fresh
+        if graph_fresh.is_fresh(project_root):
+            return
+        py = os.path.join(plugin_root, 'servers', 'venv', 'bin', 'python3')
+        if os.path.exists(py) and _spawn_once('crg-' + os.path.basename(project_root), [
+                py, os.path.join(plugin_root, 'servers', 'graph_fresh.py'), project_root, '--maintain'], project_root):
+            print('[jintech-omg-dev] code-review-graph is behind the files on disk — refreshing in background.')
     except Exception:
         pass
 
@@ -230,7 +220,7 @@ def main():
     except Exception:
         pass
 
-    refresh_code_graph(crg, project_root)
+    refresh_code_graph(plugin_root, project_root)
     sys.exit(0)
 
 

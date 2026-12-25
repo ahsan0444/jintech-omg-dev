@@ -1,3 +1,18 @@
+# CHANGES — jintech-omg-dev 1.6.2 → 1.6.3 (code graph: correct, fresh and self-checking)
+
+`callers_of` answered 0 for every Perl function called from another module (3,656 functions in omg): calls were stored as `module::function`, functions under their file path, and the two never met. code-review-graph 2.4.0.1 has the same gap.
+- **`servers/link_perl_calls.py`** — links those calls after every refresh; ambiguous names are left alone. omg: 0% → 99.8% of 24,840 cross-module calls. Also drops embeddings of deleted code (81% of them).
+- **`servers/graph_fresh.py`** + **`hook-scripts/graph-before-query.py`** — the graph is brought up to date right before each query, judged by file content, so pulls, branch switches, reverts and edits made outside Claude are covered. Worktrees get their own graph, copied from the main checkout. The product graph is rebuilt the same way. If a refresh is slow or impossible, Claude is told, or the query is refused, rather than answered wrongly.
+- **`hook-scripts/graph-check-answer.py`** — `callers_of` is compared with the source: missed callers, route references (`\\&module::fn`), template functions and shortened lists are added to the answer.
+- **`servers/graph_routes.py`** — which routes reach a function, with the call chain. Replaces stored flows, which all pointed at deleted nodes; the flow tools are refused with a pointer to it.
+- **Depth** — impact radius uses depth 1: at 2 it returned about 60% of omg.
+- **`post-edit-update`** no longer updates the code graph on every edit.
+- **skills, investigator** — removed calls with arguments those tools do not have (`node=`, `flow_name=`).
+- **`servers/graph_bench.py`** — scores any graph against the Perl source.
+- **tests** — the runner sat mid-file, so later classes were skipped when run directly.
+
+---
+
 # CHANGES — jintech-omg-dev 1.6.1 → 1.6.2 (persistent shared venv, graph hint instead of grep block, read-only Postgres)
 
 Found by the fresh-session check of 1.6.1: both graph MCP servers timed out on first start after the update.
