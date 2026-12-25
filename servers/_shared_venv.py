@@ -26,7 +26,12 @@ def _data_dir():
 
 def _paths(plugin_root):
     req = os.path.join(plugin_root, 'servers', 'requirements.txt')
-    key = hashlib.sha1(open(req, 'rb').read()).hexdigest()[:8]
+    both = b''
+    for f in (req, os.path.join(plugin_root, 'servers', 'product-graph', 'requirements.txt')):
+        if os.path.exists(f):
+            with open(f, 'rb') as h:
+                both += h.read()
+    key = hashlib.sha1(both).hexdigest()[:8]
     shared = os.path.join(_data_dir(), 'venv-' + key)
     return req, shared, os.path.join(plugin_root, 'servers', 'venv')
 
@@ -65,7 +70,7 @@ def install_detached(plugin_root):
 MODEL_URL = 'https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/'
 MODEL_FILES = {
     'onnx/model_qint8_arm64.onnx': '4278337fd0ff3c68bfb6291042cad8ab363e1d9fbc43dcb499fe91c871902474',
-    'tokenizer.json': 'be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037',
+    'tokenizer.json': 'be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037',  # gitleaks:allow (public checksum)
 }
 
 

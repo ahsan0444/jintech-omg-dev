@@ -1,2 +1,2 @@
 pyyaml
-mcp
+mcp>=1.24,<2

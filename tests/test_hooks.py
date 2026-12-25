@@ -689,6 +689,23 @@ class TestGraphHint(unittest.TestCase):
         self.assertEqual(self.bash("grep -rn foo lib/", cwd=self.d + "/other"), "")
 
 
+class TestServersStart(unittest.TestCase):
+    @unittest.skipUnless(os.path.exists(os.path.join(PLUGIN_ROOT, "servers", "venv", ".ready")), "needs the plugin venv")
+    def test_both_servers_answer(self):
+        hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}}
+        for name in ("start-omg-graph.py", "start-product-graph.py"):
+            p = subprocess.Popen([sys.executable, os.path.join(PLUGIN_ROOT, "servers", name)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, text=True, env={**os.environ, "CLAUDE_PLUGIN_ROOT": PLUGIN_ROOT})
+            try:
+                p.stdin.write(json.dumps(hello) + "\n")
+                p.stdin.flush()
+                self.assertIn("serverInfo", p.stdout.readline(), name)
+            finally:
+                p.kill()
+                p.communicate()
+
+
 class TestSharedVenv(unittest.TestCase):
     """servers/venv must become a symlink to the persistent shared venv, not be rebuilt."""
 

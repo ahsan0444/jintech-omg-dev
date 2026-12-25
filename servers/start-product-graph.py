@@ -51,7 +51,7 @@ def _venv_python():
 def _ensure_deps(py):
     """Install product-graph deps into the venv if mcp/yaml are missing."""
     check = subprocess.run(
-        [py, '-c', 'import mcp, yaml'],
+        [py, '-c', 'import yaml; from mcp.server.fastmcp import FastMCP'],
         capture_output=True
     )
     if check.returncode == 0:

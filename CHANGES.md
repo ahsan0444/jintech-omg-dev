@@ -1,3 +1,11 @@
+# CHANGES — jintech-omg-dev 1.7.0 → 1.7.1 (product-graph starts again)
+
+- **`servers/product-graph/requirements.txt`** — `mcp` held below 2. 1.7.0 let it move to 2.x, which has no `FastMCP`, so the product-graph server stopped at start.
+- **`servers/_shared_venv.py`** — the environment is rebuilt when either requirements file changes.
+- **tests** — both servers are started and must answer.
+
+---
+
 # CHANGES — jintech-omg-dev 1.6.3 → 1.7.0 (our own code graph replaces code-review-graph)
 
 code-review-graph was weak on this codebase even after the 1.6.3 repairs: no templates, no database functions, search that matched only exact phrases, and a 1.5 GB install. **`omg-graph`** replaces it.
