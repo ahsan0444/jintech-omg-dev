@@ -40,21 +40,19 @@ Default to the cheapest model that can do the job. Never spend Opus on a pure re
 
 ---
 
-## MCP Search Policy (OMG repos only)
+## Code search policy (OMG repos)
 
-When working inside `omg/lib/`, `omg/public/javascripts/`, or `omg/t/`:
+Use the `omg-graph` MCP tools for structure and grep for literal text. The graph covers Perl, JavaScript, Template Toolkit, Python and the functions in `omg_db`, and refreshes itself before every answer, in worktrees too.
 
-- Use `code-review-graph` MCP tools first, always.
-- Grep is blocked in those directories by the `enforce-mcp-search` hook.
-- `views/` (Template Toolkit) is exempt — grep is permitted there since MCP has no TT coverage.
-- If all MCP searches return 0 results: set CONFIDENCE: low. Do not fall back to grep in covered dirs.
+| Tool | Answers |
+|---|---|
+| `search` | Where is the code for this? Names, plain words or a description |
+| `function` | Everything about one function, template or database function: callers, what it calls, database functions, routes, tests |
+| `trace` | A route or URL from page to database, or a database function up to its routes |
+| `file` | Outline of a file with line ranges and caller counts |
+| `impact` | What the current changes, or changes since a ref, can affect |
 
-MCP tools:
-- `semantic_search_nodes_tool` — find by name/keyword
-- `query_graph_tool` — trace callers, callees, imports, tests
-- `traverse_graph_tool` — BFS/DFS when semantic search misses
-- `get_impact_radius` — blast radius before editing
-- `detect_changes` — risk-scored analysis of uncommitted changes
+"Possible callers" are matches by name only: confirm with grep before relying on one.
 
 ---
 
@@ -109,17 +107,16 @@ Required environment variables:
 | Hook | Event | Behaviour |
 |---|---|---|
 | `skill-router` | UserPromptSubmit | Injects routing instructions for matched intents. A routing instruction is a strong hint — if the matched skill clearly does not fit the user's actual request, say so and proceed with the right approach instead of force-running it. |
-| `enforce-mcp-search` | PreToolUse | Denies grep in MCP-covered dirs — follow the deny message's MCP steps; do not retry grep verbatim. |
+| `graph-hint` | PreToolUse | Mentions the omg-graph tools once per session; never blocks a grep. |
 | `enforce-skill-usage` | PreToolUse | Denies `gh pr create` — use `/pr`. |
-| `post-edit-update` | PostToolUse | Auto-updates the code graph after source edits — no action needed. |
-| `session-start-status` | SessionStart | Prints graph status — if it reports staleness, suggest `code-review-graph update`. |
+| `session-start-status` | SessionStart | Prints product-graph status. |
 
 ---
 
 ## Never Do
 
 - Read minified/compiled JS (`*.min.js`, bundled Bryntum sources)
-- Read the full `graph.db` — use MCP tools only
+- Read the graph database directly — use the MCP tools
 - Implement in a `/ticket` session
 - Investigate in an `/implement` session
 - Create a PR for `omg-docker` (GitLab repo)

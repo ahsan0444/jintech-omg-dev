@@ -61,21 +61,13 @@ Agent(
   model="haiku",
   prompt="""
   Working directory: <REPO_ROOT>
-  Graph first; grep for strings, templates, config, or to confirm an empty result.
+  omg-graph first; grep for literal text.
 
-  STEP 1 — Get high-level architecture:
-    mcp__plugin_jintech-omg-dev_code-review-graph__get_architecture_overview_tool(repo_root="<REPO_ROOT>")
-    → communities, hub nodes, dominant flows
-
-  STEP 2 — If the ticket mentions a specific domain/feature, find its subsystem:
-    mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool(query="<key noun from ticket title>", detail_level="minimal", repo_root="<REPO_ROOT>")
+  STEP 1 — Find the feature and its subsystem:
+    mcp__plugin_jintech-omg-dev_omg-graph__search(query="<what the ticket is about, in plain words>", repo_root="<REPO_ROOT>")
     The folder under lib/ in a returned file path is the subsystem that owns the feature.
-    mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="callees_of", target="<node>", detail_level="minimal", repo_root="<REPO_ROOT>")
-    → its main dependencies
-
-  STEP 3 — Surface suggested investigation angles:
-    mcp__plugin_jintech-omg-dev_code-review-graph__get_suggested_questions_tool(repo_root="<REPO_ROOT>")
-    → use returned questions as seeds for interview branches
+    mcp__plugin_jintech-omg-dev_omg-graph__trace(target="<route or URL named in the ticket>", repo_root="<REPO_ROOT>")
+    → pages, handler, Perl and database functions behind it: each layer that could change is a seed for an interview branch
 
   Return schema only (no prose):
 
@@ -108,14 +100,12 @@ Agent(
   model="haiku",
   prompt="""
   Working directory: <REPO_ROOT>
-  Graph first; grep for strings, templates, config, or to confirm an empty result. Use in order:
-    1. mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool(query="<term>", detail_level="minimal", repo_root="<REPO_ROOT>")
-    2. If nodes returned and you need callers/callees:
-       mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="callers_of", target="<node>", detail_level="minimal", repo_root="<REPO_ROOT>")
-    3. If 0 results from step 1:
-       mcp__plugin_jintech-omg-dev_code-review-graph__traverse_graph_tool(query="<term>", mode="bfs", depth=1, repo_root="<REPO_ROOT>")
-    4. If exploring which subsystem owns a component:
-       the folder under lib/ in the node's file path names it.
+  omg-graph first; grep for literal text. Use in order:
+    1. mcp__plugin_jintech-omg-dev_omg-graph__search(query="<term>", repo_root="<REPO_ROOT>")
+    2. If you need callers, what it calls, or the routes that reach it:
+       mcp__plugin_jintech-omg-dev_omg-graph__function(name="<module::function>", repo_root="<REPO_ROOT>")
+    3. If exploring which subsystem owns a component:
+       the folder under lib/ in its file path names it.
   Return: file paths and module names only — no file contents.
   """
 )

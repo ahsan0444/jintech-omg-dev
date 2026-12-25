@@ -2,7 +2,7 @@
 """
 Cross-platform bootstrap for the product-graph MCP server.
 
-Reuses the same plugin-local venv as code-review-graph (servers/venv). On first
+Reuses the plugin's shared venv (servers/venv). On first
 run it ensures the venv exists and that product-graph deps (pyyaml, mcp) are
 installed, then execs the local serve.py.
 

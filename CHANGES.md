@@ -1,3 +1,23 @@
+# CHANGES — jintech-omg-dev 1.6.3 → 1.7.0 (our own code graph replaces code-review-graph)
+
+code-review-graph was weak on this codebase even after the 1.6.3 repairs: no templates, no database functions, search that matched only exact phrases, and a 1.5 GB install. **`omg-graph`** replaces it.
+
+| Measured on omg | code-review-graph | omg-graph |
+|---|---|---|
+| Right function in the top 5, plain-English query | 17% | 67% |
+| Edited file in the top 5, real past queries | 19% | 59% |
+| Perl functions found | 7,602 | the same 7,602 and 31 more |
+| Perl call links | 28,485 (0 across modules before 1.6.3) | 34,876 |
+| Templates, page URL → route, Perl → database function | none | linked |
+| Install | 1.5 GB | about 130 MB, optional |
+
+- **`servers/omg_graph.py`**, **`omg_graph_server.py`** — five tools: `search`, `function`, `trace`, `file`, `impact`. Refreshed inside the server before every answer, so the refresh, linking and answer-check hooks of 1.6.3 are gone.
+- **skills and agents** use the new tools. `/prepr`, `/pr` and `/implement` take their risk tier from `impact`; `/verify` tests the routes it lists; `/pgmustard` starts from the callers of the database function.
+- **`graph-hint`** replaces `enforce-mcp-search`; **`product-graph-refresh`** keeps the product graph current.
+- Removed: `start-crg`, `_run_embed`, `graph_fresh`, `link_perl_calls`, `graph_routes`, `graph_bench`, `graph-check-answer`, `record-graph-empty`, `post-edit-update`, `/embed-graph`.
+
+---
+
 # CHANGES — jintech-omg-dev 1.6.2 → 1.6.3 (code graph: correct, fresh and self-checking)
 
 `callers_of` answered 0 for every Perl function called from another module (3,656 functions in omg): calls were stored as `module::function`, functions under their file path, and the two never met. code-review-graph 2.4.0.1 has the same gap.

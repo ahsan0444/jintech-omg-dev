@@ -130,25 +130,21 @@ Agent(
 
   HARD RULES: no file reads (sed/cat/Read/head/tail/less/more), no full-file greps (grep -n "." or grep -c ""), no find-then-read. Return paths and line ranges only.
 
-  PHASE 1 — Find the entry point (graph first; grep for strings, templates, config, or to confirm an empty result):
-    mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool(query="<most specific noun from symptom>", detail_level="minimal", repo_root="<REPO_ROOT>")
-    If 0 results:
-      mcp__plugin_jintech-omg-dev_code-review-graph__traverse_graph_tool(query="<broader term>", mode="bfs", depth=1, repo_root="<REPO_ROOT>")
+  PHASE 1 — Find the entry point (omg-graph first; grep for literal text):
+    mcp__plugin_jintech-omg-dev_omg-graph__search(query="<the symptom in plain words>", repo_root="<REPO_ROOT>")
+    If nothing fits: search again with a broader term.
     Stop as soon as entry point file + line is identified.
 
   PHASE 1.5 — Routes that reach the entry point (1 call):
-    Bash: python3 "${CLAUDE_PLUGIN_ROOT}/servers/graph_routes.py" "<REPO_ROOT>" <module::function>
-    → routes with the call chain down to the function — use this to map request→receive→effect.
+    mcp__plugin_jintech-omg-dev_omg-graph__trace(target="<route or URL of the page or request>", repo_root="<REPO_ROOT>")
+    → pages that send it, handler, Perl and database functions — use this to map request→receive→effect.
+    No URL known: mcp__plugin_jintech-omg-dev_omg-graph__function(name="<module::function>", repo_root="<REPO_ROOT>") lists the routes that reach it.
 
-  PHASE 2 — Trace to the broken layer (3-4 calls, MCP ONLY):
-    Follow the call chain one hop at a time using graph queries:
-      mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="callees_of", target="<entry point node>", detail_level="minimal", repo_root="<REPO_ROOT>")
-      mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="callers_of", target="<receiver node>", detail_level="minimal", repo_root="<REPO_ROOT>")
+  PHASE 2 — Trace to the broken layer (2-3 calls):
+    For each function on that path that could be the cause (callers and what it calls in one answer):
+      mcp__plugin_jintech-omg-dev_omg-graph__function(name="<module::function>", repo_root="<REPO_ROOT>")
     Map: Sender → what it calls → Receiver → what it reads or returns → Side effect (DOM, DB write, event)
 
-    Check for unexpected coupling (1 call, only if divergence is still unclear after callees/callers):
-      mcp__plugin_jintech-omg-dev_code-review-graph__get_surprising_connections_tool(repo_root="<REPO_ROOT>")
-      → surfaces unexpected cross-module dependencies. If the entry point appears in a surprising connection, this may explain why the bug manifests unexpectedly.
     Stop when the full send→receive→effect chain is mapped or budget is exhausted.
 
   PHASE 3 — Identify divergence point (1 call, only if chain is mapped):
@@ -218,9 +214,8 @@ Agent(
   HARD RULES: no file reads, no full-file greps, no find-then-read. Paths and line ranges only.
 
   PHASE 1 — Route and controller (2 calls):
-    Bash("grep -n '<route keyword from symptom>' <REPO_ROOT>/lib/OMG*.pm")
-      (explicit-file grep — permitted; route paths are strings the graph does not index)
-    mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool(query="<controller or helper name>", repo_root="<REPO_ROOT>")
+    mcp__plugin_jintech-omg-dev_omg-graph__trace(target="<route or part of its path>", repo_root="<REPO_ROOT>")
+    mcp__plugin_jintech-omg-dev_omg-graph__function(name="<controller or helper function>", repo_root="<REPO_ROOT>")
       (prefer the graph for symbol lookups; a directory-wide Grep into lib/ is for literal text)
 
   PHASE 2 — DB function if relevant (2 calls, only if query/data issue):
@@ -297,8 +292,8 @@ Agent(
     HARD RULES: no file reads (sed/cat/Read), no full-file greps. One Grep call, one optional follow-up.
 
   STEP 2 — Test coverage gap (1 call, run after step 1 regardless of verdict):
-    mcp__plugin_jintech-omg-dev_code-review-graph__get_knowledge_gaps_tool(repo_root="<REPO_ROOT>")
-    Check if the node at the confirmed/suspected location appears in the gaps list.
+    mcp__plugin_jintech-omg-dev_omg-graph__function(name="<module::function at the confirmed/suspected location>", repo_root="<REPO_ROOT>")
+    Read its "Tests:" line.
     → explains WHY the bug wasn't caught (no test coverage for this node).
     If graph absent or tool errors: skip silently.
 

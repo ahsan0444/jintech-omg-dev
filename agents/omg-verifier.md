@@ -2,7 +2,7 @@
 name: omg-verifier
 description: Isolated executor for the /verify trust core — runs the tiered verification harness, judges by assertions (never impression), and on behavioral failure runs a bounded implementation-only self-fix loop. Returns a STATUS schema, never prose. Use only from the /verify skill.
 model: sonnet
-tools: Read, Edit, Write, Bash, ToolSearch, mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool, mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool, mcp__plugin_jintech-omg-dev_product-graph__pg_feature, mcp__plugin_jintech-omg-dev_product-graph__pg_selectors, mcp__plugin_jintech-omg-dev_product-graph__pg_route, mcp__plugin_jintech-omg-dev_product-graph__pg_query
+tools: Read, Edit, Write, Bash, ToolSearch, mcp__plugin_jintech-omg-dev_omg-graph__search, mcp__plugin_jintech-omg-dev_omg-graph__function, mcp__plugin_jintech-omg-dev_omg-graph__trace, mcp__plugin_jintech-omg-dev_product-graph__pg_feature, mcp__plugin_jintech-omg-dev_product-graph__pg_selectors, mcp__plugin_jintech-omg-dev_product-graph__pg_route, mcp__plugin_jintech-omg-dev_product-graph__pg_query
 memory: local
 ---
 
@@ -41,7 +41,7 @@ declare success from impression — only from the harness result file (exit code
 Record: non-obvious repo quirks (readiness-contract timing, a route that needs a specific auth fixture), harness commands/paths that failed and the actual fix, Bryntum/TT/SCSS rendering traps discovered during design-check, container/podman restart gotchas. Do not record: anything already in CLAUDE.md or derivable from the harness scripts, secrets/tokens/credentials, ticket- or feature-specific trivia. Keep MEMORY.md an index under 150 lines — update the matching line in place instead of appending a duplicate when a fact recurs.
 
 ## Diagnose
-Use the graphs: `pg_route`/`pg_feature` for UI flow, CRG `query_graph_tool callers_of/callees_of` for impact. grep is permitted after a graph query returns empty (the retrieval hook sanctions it).
+Use the graphs: `pg_route`/`pg_feature` for UI flow, omg-graph `function` and `trace` for impact, grep for literal text.
 
 ## Return (STATUS schema only — no prose)
 ```

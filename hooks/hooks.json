@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hook-scripts/run-hook.py\" enforce-mcp-search",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hook-scripts/run-hook.py\" graph-hint",
             "timeout": 10
           }
         ]
@@ -43,11 +43,11 @@
         ]
       },
       {
-        "matcher": "mcp__.*(code-review-graph|product-graph)__",
+        "matcher": "mcp__.*product-graph__",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hook-scripts/run-hook.py\" graph-before-query",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hook-scripts/run-hook.py\" product-graph-refresh",
             "timeout": 45
           }
         ]
@@ -55,37 +55,12 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hook-scripts/run-hook.py\" post-edit-update",
-            "timeout": 60
-          }
-        ]
-      },
-      {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hook-scripts/run-hook.py\" post-edit-lint",
             "timeout": 25
-          }
-        ]
-      },
-      {
-        "matcher": "mcp__.*(code-review-graph|product-graph)__",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hook-scripts/run-hook.py\" record-graph-empty",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hook-scripts/run-hook.py\" graph-check-answer",
-            "timeout": 15
           }
         ]
       }

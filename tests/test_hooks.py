@@ -77,158 +77,6 @@ class TestEnforceSkillUsage(unittest.TestCase):
         self.assertEqual(out, "")
 
 
-class TestEnforceMcpSearch(unittest.TestCase):
-    """Build a throwaway git repo with a graph.db to exercise the deny path."""
-
-    def setUp(self):
-        self.home = tempfile.mkdtemp(prefix="crg-test-home-")
-        os.environ.update(OMG_GRAPH_GATE="deny", AGENT_OS_HOME=self.home)
-        self.repo = tempfile.mkdtemp(prefix="crg-test-repo-")
-        subprocess.run(["git", "init", "-q", self.repo], check=True, capture_output=True)
-        os.makedirs(os.path.join(self.repo, ".code-review-graph"), exist_ok=True)
-        with open(os.path.join(self.repo, ".code-review-graph", "graph.db"), "w") as f:
-            f.write("")
-        os.makedirs(os.path.join(self.repo, "lib"), exist_ok=True)
-
-    def tearDown(self):
-        shutil.rmtree(self.repo, ignore_errors=True)
-        shutil.rmtree(self.home, ignore_errors=True)
-        for k in ("OMG_GRAPH_GATE", "AGENT_OS_HOME"):
-            os.environ.pop(k, None)
-
-    def bash(self, cmd, session="s1"):
-        out, rc = run_hook("enforce-mcp-search", {"tool_name": "Bash", "session_id": session,
-                           "tool_input": {"command": cmd}, "cwd": self.repo}, cwd=self.repo)
-        self.assertEqual(rc, 0)
-        return out
-
-    def test_default_hints_once_and_never_blocks(self):
-        os.environ.pop("OMG_GRAPH_GATE")
-        first = parse_deny(self.bash("grep -rn foo lib/"))
-        self.assertNotIn("permissionDecision", first)
-        self.assertIn("query_graph_tool", first["additionalContext"])
-        self.assertEqual(self.bash("grep -rn bar lib/"), "")
-        self.assertNotEqual(self.bash("grep -rn foo lib/", session="s2"), "")
-
-    def test_never_auto_approves_a_command(self):
-        # An "allow" decision would approve everything chained after the grep.
-        for mode in ("hint", "deny"):
-            os.environ["OMG_GRAPH_GATE"] = mode
-            self.assertEqual(self.bash("grep -rn 'two words' lib/ ; touch x"), "")
-
-    def test_lib_outside_the_grep_segment_ignored(self):
-        self.assertEqual(self.bash("git log --oneline -5 -- lib | grep fix"), "")
-        self.assertEqual(self.bash("ls lib/ && grep -n foo views/x.tt"), "")
-        self.assertEqual(parse_deny(self.bash("ls && grep -rn foo lib/"))["permissionDecision"], "deny")
-
-    def test_grep_tool_in_covered_dir_denied(self):
-        out, rc = run_hook("enforce-mcp-search", {
-            "tool_name": "Grep",
-            "tool_input": {"path": os.path.join(self.repo, "lib")},
-            "cwd": self.repo,
-        }, cwd=self.repo)
-        self.assertEqual(rc, 0)
-        decision = parse_deny(out)
-        self.assertEqual(decision["permissionDecision"], "deny")
-        self.assertIn("semantic_search_nodes_tool", decision["permissionDecisionReason"])
-
-    def test_bash_grep_in_covered_dir_denied(self):
-        out, rc = run_hook("enforce-mcp-search", {
-            "tool_name": "Bash",
-            "tool_input": {"command": f"grep -rn foo {self.repo}/lib/"},
-            "cwd": self.repo,
-        }, cwd=self.repo)
-        self.assertEqual(rc, 0)
-        self.assertEqual(parse_deny(out)["permissionDecision"], "deny")
-
-    def test_grep_usr_lib_not_false_positive(self):
-        # Regression: original hook blocked ANY path containing /lib/
-        out, rc = run_hook("enforce-mcp-search", {
-            "tool_name": "Bash",
-            "tool_input": {"command": "grep foo /usr/lib/python3/dist-packages/x.py"},
-            "cwd": self.repo,
-        }, cwd=self.repo)
-        self.assertEqual(rc, 0)
-        self.assertEqual(out, "")
-
-    def test_grep_in_views_allowed(self):
-        out, rc = run_hook("enforce-mcp-search", {
-            "tool_name": "Grep",
-            "tool_input": {"path": os.path.join(self.repo, "views")},
-            "cwd": self.repo,
-        }, cwd=self.repo)
-        self.assertEqual(rc, 0)
-        self.assertEqual(out, "")
-
-    def test_no_graph_repo_allowed(self):
-        bare = tempfile.mkdtemp(prefix="no-graph-repo-")
-        try:
-            subprocess.run(["git", "init", "-q", bare], check=True, capture_output=True)
-            out, rc = run_hook("enforce-mcp-search", {
-                "tool_name": "Grep",
-                "tool_input": {"path": os.path.join(bare, "lib")},
-                "cwd": bare,
-            }, cwd=bare)
-            self.assertEqual(rc, 0)
-            self.assertEqual(out, "")
-        finally:
-            shutil.rmtree(bare, ignore_errors=True)
-
-    def test_non_grep_tool_allowed(self):
-        out, rc = run_hook("enforce-mcp-search", {
-            "tool_name": "Bash",
-            "tool_input": {"command": f"ls {self.repo}/lib"},
-            "cwd": self.repo,
-        }, cwd=self.repo)
-        self.assertEqual(rc, 0)
-        self.assertEqual(out, "")
-
-    def test_bash_grep_single_file_allowed(self):
-        # Targeted single-file checks (e.g. layer-convention greps) are exempt.
-        target = os.path.join(self.repo, "lib", "foo_db.pm")
-        with open(target, "w") as f:
-            f.write("package foo_db;\n1;\n")
-        out, rc = run_hook("enforce-mcp-search", {
-            "tool_name": "Bash",
-            "tool_input": {"command": f"grep -n 'bless' {target}"},
-            "cwd": self.repo,
-        }, cwd=self.repo)
-        self.assertEqual(rc, 0)
-        self.assertEqual(out, "")
-
-    def test_bash_grep_file_glob_allowed(self):
-        # Explicit file globs with an extension (route files) are exempt.
-        out, rc = run_hook("enforce-mcp-search", {
-            "tool_name": "Bash",
-            "tool_input": {"command": "grep -n 'route' lib/OMG*.pm"},
-            "cwd": self.repo,
-        }, cwd=self.repo)
-        self.assertEqual(rc, 0)
-        self.assertEqual(out, "")
-
-    def test_grep_tool_single_file_allowed(self):
-        target = os.path.join(self.repo, "lib", "foo_helper.pm")
-        with open(target, "w") as f:
-            f.write("package foo_helper;\n1;\n")
-        out, rc = run_hook("enforce-mcp-search", {
-            "tool_name": "Grep",
-            "tool_input": {"path": target, "pattern": "_controller->"},
-            "cwd": self.repo,
-        }, cwd=self.repo)
-        self.assertEqual(rc, 0)
-        self.assertEqual(out, "")
-
-    def test_bash_grep_mixed_file_and_dir_denied(self):
-        # A directory anywhere in the targets keeps the block.
-        out, rc = run_hook("enforce-mcp-search", {
-            "tool_name": "Bash",
-            "tool_input": {"command": f"grep -n foo {self.repo}/lib/foo.pm {self.repo}/lib/"},
-            "cwd": self.repo,
-        }, cwd=self.repo)
-        self.assertEqual(rc, 0)
-        self.assertEqual(parse_deny(out)["permissionDecision"], "deny")
-
-
 class TestPostEditLint(unittest.TestCase):
     """post-edit-lint.py — pure-function coverage plus podman-free hook paths."""
 
@@ -691,185 +539,154 @@ class TestSessionEndCapture(unittest.TestCase):
 
 
 
-class TestRecordGraphEmpty(unittest.TestCase):
-    """Real code-review-graph payloads must count as empty (else grep never releases)."""
+class TestOmgGraph(unittest.TestCase):
+    """The graph on a small repo that has one of everything it links."""
 
-    @classmethod
-    def setUpClass(cls):
-        import runpy
-        cls.fn = staticmethod(runpy.run_path(
-            os.path.join(PLUGIN_ROOT, "hook-scripts", "record-graph-empty.py"),
-            run_name="x")["response_is_empty"])
-
-    def test_query_graph_not_found(self):
-        txt = '{"status":"not_found","summary":"No node found matching \'zzz\'."}'
-        self.assertTrue(self.fn(txt))
-        self.assertTrue(self.fn({"content": [{"type": "text", "text": txt}]}))
-
-    def test_semantic_search_zero_results(self):
-        txt = ('{"status":"ok","query":"q","summary":"Found 0 node(s) matching \'q\'",'
-               '"results":[],"_hints":{}}')
-        self.assertTrue(self.fn(txt))
-
-    def test_non_empty_results_not_empty(self):
-        txt = '{"status":"ok","summary":"Found 1 node(s)","results":[{"name":"x"}]}'
-        self.assertFalse(self.fn(txt))
-
-
-class TestWorktreePartialGraph(unittest.TestCase):
-    """A fresh worktree's stub graph (only edited files) must not gate grep."""
+    FILES = {
+        "app/lib/OMG.pm": 'package OMG;\nget "/a/show/:id" => \\&a_controller::show;\n1;\n',
+        "app/lib/OMG_ajax.pm": "package OMG_ajax;\najax ['post'] => '/a/_save' => \\&a_controller::save;\n1;\n",
+        "app/lib/a/a_controller.pm": "package a_controller;\nuse util;\nsub show { a_helper::get(1); shared(); template 'a/show', {} }\n"
+                                     "sub save { my $x = 1 ? 2 :a_helper::get(2); }\n# a_helper::get( in a comment\n=pod\n\na_helper::get(9)\n\n=cut\n1;\n",
+        "app/lib/a/a_helper.pm": "package a_helper;\n# Finds the bookings a person may still edit\nsub get { local_one(); a_db::load() }\nsub local_one { 1 }\nsub lonely { 1 }\n1;\n",
+        "app/lib/a/a_db.pm": 'package a_db;\nsub load { my $s = "select * from public.booking_main_get(?)"; }\n1;\n',
+        "app/lib/b/b_helper.pm": "package b_helper;\nsub get { 1 }\n1;\n",
+        "app/lib/util.pm": "package util;\nsub shared { 1 }\n1;\n",
+        "app/t/a.t": "use a_helper;\na_helper::get(1);\n",
+        "app/views/a/show.tt": '<% INCLUDE "a/part.tt" %>\n<script>\nfunction openPanel() { omg.modal.show("/a/_save"); $("#x").val(); }\nopenPanel();\n</script>\n',
+        "app/views/a/part.tt": "<p>x</p>\n",
+        "app/public/javascripts/app.js": "omg.modal = {\n  show: function (u) { helper(u); },\n};\nfunction helper(u) {\n  return `/a/show/${u}`;\n}\nfunction val() {}\n",
+        "app_db/Functions/booking_main_get.sql": "DROP FUNCTION IF EXISTS public.booking_main_get(int);\nCREATE OR REPLACE FUNCTION public.booking_main_get(a int) returns int as $$ select booking_item_count(1) $$;\n",
+        "app_db/Functions/booking_item_count.sql": "CREATE FUNCTION booking_item_count(a int) returns int as $$ select 1 $$;\n",
+    }
 
     def setUp(self):
-        import sqlite3
-        self.tmp = tempfile.mkdtemp(prefix="wt-test-")
-        self.main = os.path.join(self.tmp, "main")
-        self.wt = os.path.join(self.tmp, "wt")
-        g = lambda *a, cwd=self.main: subprocess.run(
-            ["git", *a], cwd=cwd, check=True, capture_output=True)
-        os.makedirs(self.main)
-        g("init", "-q", "-b", "main")
-        g("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "i")
-        g("worktree", "add", "-q", self.wt)
-        os.makedirs(os.path.join(self.wt, "lib"))
-        os.makedirs(os.path.join(self.wt, ".code-review-graph"))
-        conn = sqlite3.connect(os.path.join(self.wt, ".code-review-graph", "graph.db"))
-        conn.execute("CREATE TABLE nodes (id INTEGER)")
-        conn.executemany("INSERT INTO nodes VALUES (?)", [(i,) for i in range(10)])
-        conn.commit()
-        conn.close()
+        self.d = os.path.realpath(tempfile.mkdtemp(prefix="omg-graph-"))
+        self.addCleanup(shutil.rmtree, self.d, True)
+        for f, body in self.FILES.items():
+            self.write(f, body)
+        for r in ("app", "app_db"):
+            self.git(r, "init", "-q", "-b", "main")
+            self.git(r, "add", ".")
+            self.git(r, "commit", "-qm", "x")
+        self.app = self.d + "/app"
+        self.env = {**os.environ, "AGENT_OS_HOME": self.d + "/home", "OMG_GRAPH_MODEL": self.d + "/none"}
+        self.env.pop("OMG_GRAPH_DATA", None)
 
-    def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
+    def write(self, f, body):
+        os.makedirs(os.path.dirname(os.path.join(self.d, f)), exist_ok=True)
+        with open(os.path.join(self.d, f), "w") as h:
+            h.write(body)
 
-    def test_partial_worktree_graph_allows_grep(self):
-        out, rc = run_hook("enforce-mcp-search", {
-            "tool_name": "Bash",
-            "tool_input": {"command": f"grep -rn tokenInput {self.wt}/lib/"},
-            "cwd": self.wt,
-        }, cwd=self.wt)
-        self.assertEqual(rc, 0)
-        self.assertEqual(out, "")
+    def git(self, r, *a):
+        subprocess.run(["git", "-C", os.path.join(self.d, r), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
+
+    def ask(self, tool, arg="", root=None):
+        r = subprocess.run([sys.executable, PLUGIN_ROOT + "/servers/omg_graph_server.py", root or self.app, tool, arg],
+                           capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def test_function_lists_exactly_the_real_callers(self):
+        out = self.ask("function", "a_helper::get")
+        self.assertIn("Called by (3)", out)            # show, save (after ":"), the test; not the comment or the POD
+        self.assertIn("a_controller::show  lib/a/a_controller.pm:3", out)
+        self.assertIn("a_controller::save  lib/a/a_controller.pm:4", out)
+        self.assertIn("Tests: t/a.t", out)
+        self.assertIn("a_helper::local_one", out)
+        self.assertIn("GET /a/show/:id", out)
+        self.assertIn("nothing found", self.ask("function", "a_helper::lonely"))
+        self.assertIn("nothing found", self.ask("function", "b_helper::get"))     # same name, other module
+
+    def test_ambiguous_and_unknown_names_are_not_guessed(self):
+        out = self.ask("function", "get")
+        self.assertIn("2 definitions", out)
+        self.assertIn("b_helper::get", out)
+        self.assertIn("No function", self.ask("function", "doesNotExist"))
+
+    def test_trace_down_from_a_url_and_up_from_the_database(self):
+        out = self.ask("trace", "http://x.test/a/show/42?tab=1")
+        for part in ("a_controller::show", "a_db::load", "booking_main_get  app_db/Functions/booking_main_get.sql:2", "views/a/show.tt"):
+            self.assertIn(part, out)
+        self.assertIn("openPanel  views/a/show.tt:3", self.ask("trace", "POST /a/_save"))
+        up = self.ask("trace", "booking_main_get")
+        self.assertIn("a_db::load", up)
+        self.assertIn("GET /a/show/:id", up)
+        self.assertIn("booking_item_count", up)
+        self.assertNotIn("file level", up)             # its own DROP statement is not a caller
+
+    def test_javascript_owner_decides(self):
+        self.assertIn("show.openPanel  views/a/show.tt:3", self.ask("function", "omg.modal.show"))
+        self.assertIn("nothing found", self.ask("function", "app.js::val"))       # $("#x").val() is jQuery's
+
+    def test_imported_function_and_template_use(self):
+        self.assertIn("a_controller::show", self.ask("function", "util::shared"))
+        self.assertIn("show.tt", self.ask("function", "part.tt"))
+        self.assertIn("a_controller::show", self.ask("function", "show.tt"))
+
+    def test_always_current_after_edit_delete_and_in_a_worktree(self):
+        self.ask("file", "lib/a/a_helper.pm")
+        self.write("app/lib/c/c_helper.pm", "package c_helper;\nsub fresh { a_helper::lonely() }\n1;\n")
+        self.assertIn("c_helper::fresh", self.ask("function", "a_helper::lonely"))
+        self.git("app", "worktree", "add", "-q", self.d + "/wt")
+        self.assertIn("nothing found", self.ask("function", "a_helper::lonely", self.d + "/wt"))
+        os.unlink(self.d + "/app/lib/c/c_helper.pm")
+        self.assertIn("nothing found", self.ask("function", "a_helper::lonely"))
+
+    def test_search_matches_words_inside_names_and_comments(self):
+        self.assertTrue(self.ask("search", "which bookings can a person edit").startswith("a_helper::get"))
+        self.assertTrue(self.ask("search", "panel open").startswith("show.openPanel"))
+
+    def test_impact_of_uncommitted_and_branch_changes(self):
+        f = "app/lib/a/a_db.pm"
+        self.write(f, self.FILES[f].replace("my $s", "my $t"))
+        out = self.ask("impact")
+        self.assertIn("uncommitted: 1 functions", out)
+        self.assertIn("a_db::load", out)
+        self.assertIn("2 routes", out)
+        self.assertIn("no test calls it", out)
+        self.assertIn("a_db::load", self.ask("impact", "main"))
+        self.assertIn("not a known git ref", self.ask("impact", "nope"))
+
+    def test_speaks_mcp_and_survives_bad_calls(self):
+        msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "function", "arguments": {"repo_root": "/nowhere", "name": "x"}}},
+                {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "function", "arguments": {"repo_root": self.app, "name": "local_one"}}}]
+        r = subprocess.run([sys.executable, PLUGIN_ROOT + "/servers/omg_graph_server.py"], input="not json\n" + "".join(json.dumps(m) + "\n" for m in msgs),
+                           capture_output=True, text=True, env=self.env)
+        got = {m["id"]: m["result"] for m in map(json.loads, r.stdout.splitlines())}
+        self.assertEqual([t["name"] for t in got[2]["tools"]], ["search", "function", "trace", "file", "impact"])
+        self.assertTrue(got[3]["isError"])
+        self.assertIn("a_helper::get", got[4]["content"][0]["text"])
 
 
-SERVERS = os.path.join(PLUGIN_ROOT, "servers")
-
-
-class TestGraphAccuracy(unittest.TestCase):
-    """Linker, route tracer and answer check on a tiny Perl repo with the graph's own quirk:
-    calls stored as module::function, functions stored under their file path."""
-
+class TestGraphHint(unittest.TestCase):
     def setUp(self):
-        import sqlite3
-        self.r = os.path.realpath(tempfile.mkdtemp(prefix="graph-acc-"))
-        self.addCleanup(shutil.rmtree, self.r, True)
-        src = {
-            "lib/a/a_helper.pm": "package a_helper;\nsub get { local_one() }\nsub local_one { 1 }\n1;\n",
-            "lib/b/b_helper.pm": "package b_helper;\nsub get { 1 }\n1;\n",
-            "lib/a/a_controller.pm": "package a_controller;\nsub show { a_helper::get(1) }\n# a_helper::get( in a comment\n1;\n",
-            "lib/OMG.pm": 'package OMG;\nget "/a/show" => \\&a_controller::show;\n1;\n',
-            "views/a.tt": "<script>function onlyHere() {}</script>\n",
-        }
-        for f, body in src.items():
-            os.makedirs(os.path.dirname(os.path.join(self.r, f)), exist_ok=True)
-            with open(os.path.join(self.r, f), "w") as h:
-                h.write(body)
-        subprocess.run(["git", "init", "-q", self.r], check=True)
-        subprocess.run(["git", "-C", self.r, "add", "."], check=True)
-        os.makedirs(self.r + "/.code-review-graph")
-        self.db = self.r + "/.code-review-graph/graph.db"
-        c = sqlite3.connect(self.db)
-        c.executescript("CREATE TABLE nodes(id INTEGER PRIMARY KEY, kind, name, qualified_name, file_path);"
-                        "CREATE TABLE edges(id INTEGER PRIMARY KEY, kind, source_qualified, target_qualified, file_path, line);"
-                        "CREATE TABLE embeddings(qualified_name);")
-        n = lambda kind, name, f: c.execute("INSERT INTO nodes(kind,name,qualified_name,file_path) VALUES(?,?,?,?)",
-                                            (kind, name, self.q(f, name), self.r + "/" + f))
-        for f, mod, fns in (("lib/a/a_helper.pm", "a_helper", ("get", "local_one")), ("lib/b/b_helper.pm", "b_helper", ("get",)),
-                            ("lib/a/a_controller.pm", "a_controller", ("show",))):
-            n("Class", mod, f)
-            for x in fns:
-                n("Function", x, f)
-        e = lambda s, t, f: c.execute("INSERT INTO edges(kind,source_qualified,target_qualified,file_path,line) VALUES('CALLS',?,?,?,2)",
-                                      (s, t, self.r + "/" + f))
-        e(self.q("lib/a/a_controller.pm", "show"), "a_helper::get", "lib/a/a_controller.pm")
-        e(self.q("lib/a/a_helper.pm", "get"), "local_one", "lib/a/a_helper.pm")
-        e(self.q("lib/a/a_helper.pm", "get"), "unknown::thing", "lib/a/a_helper.pm")
-        c.executemany("INSERT INTO embeddings VALUES(?)", [("/gone.pm::x",), (self.q("lib/b/b_helper.pm", "get"),)])
-        c.commit()
-        c.close()
+        self.d = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.repo = self.d + "/omg"
+        os.makedirs(self.repo + "/lib/a")
+        subprocess.run(["git", "init", "-q", self.repo], check=True)
+        os.environ["AGENT_OS_HOME"] = self.d + "/home"
+        self.addCleanup(os.environ.pop, "AGENT_OS_HOME", None)
 
-    def q(self, f, name):
-        return "%s/%s::%s" % (self.r, f, name)
-
-    def link(self):
-        return subprocess.run([sys.executable, SERVERS + "/link_perl_calls.py", self.db], capture_output=True, text=True).stdout.strip()
-
-    def test_linker_links_only_what_is_certain_and_can_rerun(self):
-        import sqlite3
-        self.assertEqual(self.link(), "linked 2 calls, dropped 1 stale embeddings")
-        self.assertEqual(self.link(), "linked 0 calls, dropped 0 stale embeddings")
-        got = {t for (t,) in sqlite3.connect(self.db).execute("SELECT target_qualified FROM edges")}
-        self.assertEqual(got, {self.q("lib/a/a_helper.pm", "get"), self.q("lib/a/a_helper.pm", "local_one"), "unknown::thing"})
-
-    def test_routes_follow_callers_up_and_ask_when_ambiguous(self):
-        self.link()
-        run = lambda fn: subprocess.run([sys.executable, SERVERS + "/graph_routes.py", self.r, fn], capture_output=True, text=True)
-        out = run("local_one").stdout
-        self.assertIn("GET /a/show", out)
-        self.assertIn("a_controller::show -> a_helper::get -> a_helper::local_one", out)
-        self.assertIn("name the module", run("get").stderr)
-
-    def check(self, answer, wrap=lambda s: [{"type": "text", "text": s}], target="x"):
-        out, rc = run_hook("graph-check-answer", {
-            "tool_name": "mcp__x_code-review-graph__query_graph_tool", "cwd": self.r,
-            "tool_input": {"pattern": "callers_of", "target": target, "repo_root": self.r},
-            "tool_response": wrap(json.dumps(answer))})
+    def bash(self, cmd, session="s", cwd=None):
+        out, rc = run_hook("graph-hint", {"tool_name": "Bash", "session_id": session, "tool_input": {"command": cmd}, "cwd": cwd or self.repo})
         self.assertEqual(rc, 0)
-        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+        self.assertNotIn("permissionDecision", out)    # neither blocks nor auto-approves, ever
+        return out
 
-    def test_wrong_answer_is_flagged_and_right_one_is_not(self):
-        a = {"status": "ok", "target": self.q("lib/a/a_helper.pm", "get"), "result_count": 0, "results": []}
-        for wrap in (lambda s: [{"type": "text", "text": s}], lambda s: s, lambda s: {"content": [{"type": "text", "text": s}]}):
-            text = self.check(a, wrap)
-            self.assertIn("lib/a/a_controller.pm:2", text)
-            self.assertNotIn(":3", text)          # the comment
-        right = dict(a, result_count=1, results=[{"name": "show", "file_path": self.r + "/lib/a/a_controller.pm"}])
-        self.assertEqual(self.check(right), "")
-        other = {"status": "ok", "target": self.q("lib/b/b_helper.pm", "get"), "result_count": 0, "results": []}
-        self.assertEqual(self.check(other), "")   # same name, other module
+    def test_said_once_and_only_for_a_folder_grep(self):
+        for quiet in ("grep -n foo lib/a/x.pm", "grep -rn 'two words' lib/", "git log -- lib | grep fix", "ls lib && grep -n foo README.md", "grep foo /usr/lib"):
+            self.assertEqual(self.bash(quiet), "", quiet)
+        self.assertIn("omg-graph", self.bash("grep -rn foo lib/"))
+        self.assertEqual(self.bash("grep -rn bar lib/"), "")
+        self.assertIn("omg-graph", self.bash("cd %s && grep -rn foo lib/" % self.repo, session="t", cwd=self.d))
 
-    def test_route_reference_and_template_function_are_reported(self):
-        a = {"status": "ok", "target": self.q("lib/a/a_controller.pm", "show"), "result_count": 0, "results": []}
-        self.assertIn("lib/OMG.pm:2", self.check(a))
-        self.assertIn("views/a.tt:1", self.check({"status": "not_found"}, target="onlyHere"))
-
-    def test_signature_sees_edits_reverts_and_new_files(self):
-        sys.path.insert(0, SERVERS)
-        import graph_fresh
-        f = self.r + "/lib/b/b_helper.pm"
-        st, one = os.stat(f), graph_fresh.signature(self.r)
-        with open(f, "a") as h:
-            h.write("sub extra { 1 }\n")
-        two = graph_fresh.signature(self.r)
-        os.truncate(f, st.st_size)
-        os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
-        self.assertNotEqual(one, two)
-        self.assertEqual(one, graph_fresh.signature(self.r))
-        open(self.r + "/lib/new.pm", "w").close()
-        self.assertNotEqual(one, graph_fresh.signature(self.r))
-        self.assertFalse(graph_fresh.is_fresh(self.r))
-
-
-@unittest.skipUnless(os.path.exists(os.path.join(SERVERS, "venv", "bin", "python3")), "needs the plugin venv")
-class TestGraphBeforeQuery(TestGraphAccuracy):
-    def ask(self, tool, root):
-        out, rc = run_hook("graph-before-query", {"tool_name": "mcp__x_code-review-graph__" + tool, "cwd": root, "tool_input": {"repo_root": root}})
-        self.assertEqual(rc, 0)
-        return json.loads(out)["hookSpecificOutput"] if out else {}
-
-    def test_no_graph_and_flow_tools_are_refused(self):
-        self.assertIn("graph_routes.py", self.ask("get_affected_flows_tool", self.r)["permissionDecisionReason"])
-        shutil.rmtree(self.r + "/.code-review-graph")
-        self.assertEqual(self.ask("query_graph_tool", self.r)["permissionDecision"], "deny")
+    def test_other_repos_are_left_alone(self):
+        os.rename(self.repo, self.d + "/other")
+        self.assertEqual(self.bash("grep -rn foo lib/", cwd=self.d + "/other"), "")
 
 
 class TestSharedVenv(unittest.TestCase):
@@ -890,38 +707,13 @@ class TestSharedVenv(unittest.TestCase):
             os.environ["CLAUDE_PLUGIN_DATA"] = os.path.join(tmp, "data")
             self.assertFalse(sv.link_if_ready(root))                     # not ready yet
             _, shared, venv = sv._paths(root)
-            os.makedirs(os.path.join(shared, "bin"))
-            open(os.path.join(shared, "bin", "code-review-graph"), "w").close()
+            os.makedirs(shared)
             open(os.path.join(shared, ".ready"), "w").close()
             self.assertTrue(sv.link_if_ready(root))
             self.assertTrue(os.path.islink(venv))
         finally:
             os.environ.pop("CLAUDE_PLUGIN_DATA", None)
             shutil.rmtree(tmp, ignore_errors=True)
-
-
-class TestCdCompoundCommand(TestWorktreePartialGraph):
-    """`cd <worktree> && grep ...` run from the main checkout must be judged in the worktree."""
-
-    def test_cd_into_partial_worktree_then_grep_allowed(self):
-        os.makedirs(os.path.join(self.main, "lib"), exist_ok=True)
-        os.makedirs(os.path.join(self.main, ".code-review-graph"), exist_ok=True)
-        open(os.path.join(self.main, ".code-review-graph", "graph.db"), "w").close()
-        out, rc = run_hook("enforce-mcp-search", {
-            "tool_name": "Bash",
-            "tool_input": {"command": f"cd {self.wt} && grep -rn tokenInput lib/"},
-            "cwd": self.main,
-        }, cwd=self.main)
-        self.assertEqual(rc, 0)
-        self.assertEqual(out, "")
-        os.environ["OMG_GRAPH_GATE"] = "deny"
-        self.addCleanup(os.environ.pop, "OMG_GRAPH_GATE", None)
-        out, rc = run_hook("enforce-mcp-search", {
-            "tool_name": "Bash",
-            "tool_input": {"command": "grep -rn tokenInput lib/"},
-            "cwd": self.main,
-        }, cwd=self.main)
-        self.assertEqual(parse_deny(out)["permissionDecision"], "deny")
 
 
 if __name__ == "__main__":

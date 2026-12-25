@@ -3,7 +3,7 @@
 [![CI](https://github.com/ahsan0444/jintech-omg-dev/actions/workflows/ci.yml/badge.svg)](https://github.com/ahsan0444/jintech-omg-dev/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ahsan0444/jintech-omg-dev)](https://github.com/ahsan0444/jintech-omg-dev/releases)
 
-Claude Code plugin for Jintech OMG development. Bundles the full SDLC skill pipeline, the code-review-graph MCP server, an autonomous verify trust core (product-graph + scripted assertion-based testing), and enforcement hooks into a single installable unit.
+Claude Code plugin for Jintech OMG development. Bundles the full SDLC skill pipeline, the omg-graph MCP server, an autonomous verify trust core (product-graph + scripted assertion-based testing), and enforcement hooks into a single installable unit.
 
 **Supports macOS, Linux, and Windows** (CI-tested on ubuntu and windows).
 
@@ -21,10 +21,10 @@ Claude Code plugin for Jintech OMG development. Bundles the full SDLC skill pipe
 | `/grill-me` | Stress-tests a design/plan before /ticket runs |
 | `/debug` | Root cause analysis — traces, ranks hypotheses, routes to /implement or /ticket |
 | `/agent-os-setup` | One-time per-machine bootstrap for the verify workflow (data home, registry, Playwright harness, auth capture). Cross-platform, idempotent. |
-| `code-review-graph` MCP | Semantic graph of code **structure** (50k+ nodes across the OMG codebase) — 14 tools wired into skills |
-| `product-graph` MCP | Semantic graph of product **behaviour** — routes, Template Toolkit inventory/includes, SCSS design tokens, registered features. Tools: `pg_feature`, `pg_selectors`, `pg_route`, `pg_design_tokens`, `pg_query`. Complements (does not duplicate) code-review-graph. |
-| Hooks | `skill-router` (UserPromptSubmit), `enforce-mcp-search` + `enforce-skill-usage` (PreToolUse), `post-edit-update` + `record-graph-empty` (PostToolUse), `session-start-status` (SessionStart) — all registered automatically via `hooks/hooks.json` |
-| Commands | `/learn`, `/save-session`, `/resume-session`, `/embed-graph`, `/router-stats` |
+| `omg-graph` MCP | Code graph of Perl, JavaScript, templates, routes and database functions — 5 tools, always current |
+| `product-graph` MCP | Semantic graph of product **behaviour** — routes, Template Toolkit inventory/includes, SCSS design tokens, registered features. Tools: `pg_feature`, `pg_selectors`, `pg_route`, `pg_design_tokens`, `pg_query`. Complements (does not duplicate) omg-graph. |
+| Hooks | `skill-router` (UserPromptSubmit), `graph-hint` + `enforce-skill-usage` + `product-graph-refresh` (PreToolUse), `post-edit-lint` (PostToolUse), `session-start-status` (SessionStart) — all registered automatically via `hooks/hooks.json` |
+| Commands | `/learn`, `/save-session`, `/resume-session`, `/router-stats` |
 | Routing manifest | `skill-routing-manifest.json` — regex intents → skills/inline procedures (see Hooks below) |
 | Agents | `omg-investigator` (read-only locator — no Read/Edit/Write tools, MCP-graph-first), `omg-implementer` (single-step executor — OMG layer rules + TDD baked in), and `omg-verifier` (isolated /verify executor — runs the harness, judges by assertions, bounded impl-only self-fix). Skills spawn these instead of generic `Explore`/`general-purpose`, turning "no file reads in subagents" from a prompt rule into a tool permission. |
 
@@ -35,7 +35,7 @@ Claude Code plugin for Jintech OMG development. Bundles the full SDLC skill pipe
 | Requirement | macOS | Windows |
 |---|---|---|
 | Claude Code (latest stable) | ✅ | ✅ |
-| Python 3.12+ (3.14 recommended) | ✅ | ✅ — install from [python.org](https://www.python.org/downloads/) or Microsoft Store; ensure `python3` is on PATH. **`code-review-graph` requires Python 3.12 minimum** — Python 3.9 will fail at install. |
+| Python 3.12+ (3.14 recommended) | ✅ | ✅ — install from [python.org](https://www.python.org/downloads/) or Microsoft Store; ensure `python3` is on PATH. **the servers requires Python 3.12 minimum** — Python 3.9 will fail at install. |
 | Git | ✅ | ✅ — [Git for Windows](https://git-scm.com/download/win) (includes Git Bash) |
 | Perl + Perl::Critic | ✅ | ✅ — [Strawberry Perl](https://strawberryperl.com/) recommended |
 | Bitbucket credentials | ✅ | ✅ |
@@ -61,7 +61,7 @@ Claude Code plugin for Jintech OMG development. Bundles the full SDLC skill pipe
 
 This will:
 - Copy skills and commands into your Claude Code installation
-- Register the `code-review-graph` MCP server (auto-installs via pip on first use)
+- Register the `omg-graph` MCP server (works at once; search by meaning installs in the background)
 - Wire up the lifecycle hooks
 
 ### 3. Set required environment variables
@@ -97,37 +97,9 @@ export OMG_BITBUCKET_WORKSPACE="zlalani"         # Bitbucket Cloud workspace slu
 export CLAUDE_SKILL_ROUTER_DISABLED=1            # kill switch for prompt routing (unset = enabled)
 ```
 
-### 4. Initialise the code-review-graph (first time per repo)
+### 4. Code graph
 
-Navigate to your OMG checkout and run:
-
-#### macOS
-```bash
-cd /Users/Shared/Code/omg
-code-review-graph register . --alias omg   # register the repo with CRG
-code-review-graph build                     # parse all files (~5-10 min)
-```
-
-#### Windows
-```powershell
-cd C:\Code\omg        # adjust to your checkout path
-code-review-graph register . --alias omg
-code-review-graph build
-```
-
-**Then enable semantic search (one-time, ~2-5 min):**
-
-After the build completes, restart Claude Code (so the MCP server picks up the new graph), then run:
-
-```
-/embed-graph
-```
-
-This generates vector embeddings locally using `all-MiniLM-L6-v2` (no API key required). Without this step, MCP search falls back to keyword matching only.
-
-> **Auto-embed:** The plugin detects missing embeddings on startup and triggers embedding in the background automatically. If the `/embed-graph` command reports "already embedded", no action needed.
-
-Subsequent updates run automatically after each file edit via the `PostToolUse` hook.
+Nothing to do. `omg-graph` reads your checkout the first time it is asked something (about 10 seconds) and keeps up by itself.
 
 ---
 
@@ -175,38 +147,25 @@ Each skill is a fresh session. See [WORKFLOW.md](WORKFLOW.md) for full architect
 
 ---
 
-## Code-review-graph
+## omg-graph
 
-The MCP server starts automatically when the plugin activates. It self-installs `code-review-graph` from PyPI into a plugin-local venv on first run — no manual pip install needed.
+| Tool | Answers |
+|---|---|
+| `search` | Where is the code for this? Names, plain words or a description |
+| `function` | Everything about one function, template or database function: callers, what it calls, database functions, routes, tests |
+| `trace` | A route or URL from page to database, or a database function up to its routes |
+| `file` | Outline of a file with line ranges and caller counts |
+| `impact` | What the current changes, or changes since a ref, can affect |
 
-It requires a built graph at `.code-review-graph/graph.db` in your project root (Step 4 above).
+It reads every tracked or new file that changed since the last question, so there is no build, schedule or hook. Data is in `~/.agent-os/.cache/omg-graph/`, one small database per checkout; delete the folder to start again. The database repo is found through `db_repo_root` in `~/.agent-os/config.yml`, or as a sibling named `<repo>_db`.
 
-**Manual commands** (run from inside your OMG checkout):
+Search by meaning uses a 23 MB model that runs locally. It installs in the background on first start; until then search matches words.
 
-```bash
-code-review-graph status    # check graph health and node count
-code-review-graph update    # incremental update (changed files only)
-code-review-graph build     # full rebuild (~5–10 min)
-```
+From a terminal: `python3 servers/omg_graph_server.py <repo> function <module::function>`
 
-**Auto-rebuild schedule:**
+Links are found by reading names, not by running code. A call through a variable (`$obj->$method`, `$class->new`) is not linked, and a name that fits several places is listed as a possible caller.
 
-| Platform | Mechanism | Schedule |
-|---|---|---|
-| macOS | launchd (`com.omg.graphify-rebuild.plist`) | Every Monday 3am |
-| Windows | Task Scheduler | Set up manually — see below |
-
-#### Windows: set up weekly auto-rebuild
-
-Run once in PowerShell (Admin):
-
-```powershell
-$action  = New-ScheduledTaskAction -Execute "code-review-graph" -Argument "build" -WorkingDirectory "C:\Code\omg"
-$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At 3am
-Register-ScheduledTask -TaskName "OMG-GraphRebuild" -Action $action -Trigger $trigger -RunLevel Highest
-```
-
-Adjust `-WorkingDirectory` to match your OMG checkout path.
+`servers/graph_check.py <repo>` compares the graph with an independent scan of the Perl source.
 
 ---
 
@@ -214,7 +173,7 @@ Adjust `-WorkingDirectory` to match your OMG checkout path.
 
 Two layers on top of the SDLC pipeline:
 
-1. **Product-knowledge graph** (`product-graph` MCP) — what the product *does* and *looks like*: routes (`OMG*.pm`), Template Toolkit inventory/includes, SCSS design tokens, and a hand-editable **registry** of features. Complements `code-review-graph` (code structure); never duplicates it.
+1. **Product-knowledge graph** (`product-graph` MCP) — what the product *does* and *looks like*: routes (`OMG*.pm`), Template Toolkit inventory/includes, SCSS design tokens, and a hand-editable **registry** of features. Complements `omg-graph` (code structure); never duplicates it.
 2. **Autonomous verify trust core** (`/verify` + `omg-verifier`) — tiered, assertion-based, never false-done:
    - **Tier 1** (always, cheap): dev-server restart + readiness probe + `curl` endpoint asserts. Backend-only changes stop here.
    - **Tier 2** (when the diff touches `.tt`/`.scss`/`.js` or a UI route): a **scripted headless Playwright** spec (selectors/URL pulled from the graph + registry). Result = exit code + a tiny result file; the page never enters the model's context. Specs persist as regression tests.
@@ -314,7 +273,7 @@ These are in the maintainer's setup but **not** needed for the OMG workflow:
 | Tool | Required? | Notes |
 |---|---|---|
 | Node 18+ | ✅ | verify harness (Playwright) |
-| Python 3.12+ | ✅ | code-review-graph + product-graph (plugin-local venv) |
+| Python 3.12+ | ✅ | omg-graph + product-graph |
 | Podman + podman-compose | ✅ | the OMG dev container + `/verify` restart/readiness |
 | `omg-docker` checkout | ✅ | the compose project the container runs from |
 | Git | ✅ | repos + PR flow |
@@ -330,13 +289,10 @@ All hooks register automatically from `hooks/hooks.json` when the plugin is enab
 | Hook | Event | What it does |
 |---|---|---|
 | `skill-router` | UserPromptSubmit | Matches natural-language prompts against `skill-routing-manifest.json` and injects a routing instruction (e.g. "create a PR" → `/pr`). Kill switch: `export CLAUDE_SKILL_ROUTER_DISABLED=1`. Override the manifest by copying it to `~/.claude/skill-routing-manifest.json` or setting `SKILL_ROUTER_MANIFEST_OVERRIDE`. Prefix a prompt with `\` to bypass routing once. |
-| `enforce-mcp-search` | PreToolUse (Grep/Bash) | **Hint, not a block**: on the first directory-wide grep in `lib/` or `public/javascripts/` per session, tells Claude which questions the code-review-graph answers better. The grep always runs. `OMG_GRAPH_GATE=deny` restores blocking, `off` silences it. A single source's silence is a proposal, not proof. |
+| `graph-hint` | PreToolUse (Grep/Bash) | The first time a session greps a whole code folder, mentions the omg-graph tools. The grep always runs. `OMG_GRAPH_HINT=off` silences it. |
 | `enforce-skill-usage` | PreToolUse (Bash) | Denies `gh pr create` (OMG uses Bitbucket) and points to `/pr`. |
-| `post-edit-update` | PostToolUse (Edit/Write) | Rebuilds the **product-graph** on `.tt`/`.scss`/`OMG*.pm` edits. The code graph refreshes on query instead. |
-| `record-graph-empty` | PostToolUse (MCP graph tools) | Records a query-scoped breadcrumb when a code-review-graph / product-graph query returns empty, so `enforce-mcp-search` can sanction one follow-up grep for that target (TTL 15 min). |
-| `graph-before-query` | PreToolUse (MCP graph tools) | Refreshes the code graph or product graph if any file changed, before it answers. Refuses when no complete graph exists. Waits up to 25 s (`OMG_GRAPH_WAIT`). |
-| `graph-check-answer` | PostToolUse (MCP graph tools) | Compares `callers_of` with the source and adds what the graph missed. |
-| `session-start-status` | SessionStart | Prints code-review-graph health (node count, staleness) **and** product-graph status (routes/templates/tokens/features) into context at session start. |
+| `product-graph-refresh` | PreToolUse (product-graph tools) | Rebuilds the product graph first if a route, template or style file changed. |
+| `session-start-status` | SessionStart | Prints product-graph status and rebuilds it in the background when it is old. |
 
 > **Permissions template:** `settings.json` at the plugin root is a *template* — Claude Code does not load it from a plugin. Copy its `permissions.allow` block into your project's `.claude/settings.json` to pre-approve the read-only Bash and MCP calls the skills make.
 
@@ -357,11 +313,8 @@ All hooks register automatically from `hooks/hooks.json` when the plugin is enab
 | Problem | Fix |
 |---|---|
 | `python3: command not found` (Windows) | Hooks invoke `python3` literally. python.org installs ship only `python.exe` — create a shim once: `copy "%LocalAppData%\Programs\Python\Python314\python.exe" "%LocalAppData%\Programs\Python\Python314\python3.exe"` (adjust path; the Microsoft Store build already provides `python3`). Verify with `python3 --version`. |
-| `code-review-graph: command not found` | The plugin venv may not have activated — restart Claude Code (the MCP server self-installs on first start), or reinstall via `/plugin` → jintech-omg-dev |
-| `code-review-graph` install fails on Python 3.9/3.10/3.11 | Requires Python 3.12+. On macOS: `brew install python@3.14`. On Windows: download from python.org and ensure it's on PATH |
+| omg-graph finds only exact words | Search by meaning is still installing, or failed: see `venv-install.log` in the plugin data folder |
 | Hook not firing | Verify hooks are registered: check `.claude/settings.json` in your project |
-| Graph DB missing | Run `code-review-graph build` from inside the OMG repo root |
-| MCP tools return 0 results | Ensure graph is built and registered: `code-review-graph register /path/to/omg --alias omg` then verify with `code-review-graph status` |
 
 ---
 

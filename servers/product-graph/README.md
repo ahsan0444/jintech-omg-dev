@@ -68,5 +68,5 @@ Responses are compact JSON.
 ## Embeddings — DEFERRED
 
 Semantic / vector search over the graph is intentionally **not** implemented yet.
-It will be added later by reusing CRG's (code-review-graph) embedding library so the
+It will be added later by reusing CRG's (omg-graph) embedding library so the
 two engines share one embedding path rather than duplicating it.

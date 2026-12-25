@@ -17,19 +17,12 @@ Agent(
   Changed Perl files: <list from Step 0>
   Repo root: <REPO_ROOT>
 
-  PHASE 0 — Graph-based structural review (MCP, one call per changed function, run before linting):
-    For each function changed in a Perl file:
-    mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="callers_of", target="<absolute file path>::<function>", detail_level="minimal", repo_root="<REPO_ROOT>")
-    → result_count is the number of call sites.
-    Flag functions with >10 callers as WARNING (high-impact change).
-
-    mcp__plugin_jintech-omg-dev_code-review-graph__find_large_functions_tool(repo_root="<REPO_ROOT>")
-    → check if any changed files contain functions flagged as overly large/complex.
-    Flag matches as WARNING with function name and line count.
-
-    mcp__plugin_jintech-omg-dev_code-review-graph__get_knowledge_gaps_tool(repo_root="<REPO_ROOT>")
-    → check if any changed nodes appear in the gaps list (no test coverage).
-    Flag matches as WARNING: "No test coverage for <node> — add tests before PR."
+  PHASE 0 — Graph-based structural review (MCP, 1 call, run before linting):
+    mcp__plugin_jintech-omg-dev_omg-graph__impact(base="<BASE_BRANCH>", repo_root="<REPO_ROOT>")
+    → every changed function with its callers, routes, length and test status. Flag as WARNING:
+    - more than 10 callers: high-impact change
+    - "N lines long": overly large function, with its name and line count
+    - "no test calls it": "No test coverage for <function> — add tests before PR."
 
     If graph absent or any tool errors: skip Phase 0 silently and continue.
 

@@ -146,18 +146,11 @@ Agent(
   Repo root: <REPO_ROOT>
   Tool call budget: 3.
 
-  PHASE 1 — Risk-score every changed file:
-    mcp__plugin_jintech-omg-dev_code-review-graph__detect_changes_tool(changed_files=["<file1>", "<file2>", ...], repo_root="<REPO_ROOT>")
-    Identifies hub nodes, bridge nodes, cross-community coupling, and risk scores.
-    If graph.db is absent or tool errors: return RISK_TIER: unknown and stop.
-
-  PHASE 2 — Blast radius (only for files that score high-risk in Phase 1):
-    For each high-risk file:
-    mcp__plugin_jintech-omg-dev_code-review-graph__get_impact_radius_tool(changed_files=["<file>"], max_depth=1, detail_level="minimal", repo_root="<REPO_ROOT>")
-    Direct dependents only. Do not raise max_depth: at 2, shared helpers pull in most of the repo.
-    For each changed function in that file:
-    Bash: python3 "${CLAUDE_PLUGIN_ROOT}/servers/graph_routes.py" "<REPO_ROOT>" <module::function>
-    Lists the routes that reach it, nearest first.
+  One call:
+    mcp__plugin_jintech-omg-dev_omg-graph__impact(base="<BASE_BRANCH>", repo_root="<REPO_ROOT>")
+    → each changed function with its callers, the routes that reach it and its test status, riskiest first.
+    RISK_TIER: high if any function has 20+ routes or 10+ callers, medium if any has 5+ routes or 3+ callers, else low.
+    If the tool errors: return RISK_TIER: unknown and stop.
 
   Return schema only (no prose):
 

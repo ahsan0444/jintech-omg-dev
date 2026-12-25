@@ -219,28 +219,28 @@ Agent(
 
   HARD RULES: no file reads (sed/cat/Read/head/tail/less/more), no full-file greps (grep -n "." / grep -c ""), no find-then-read. Paths and line ranges only. Stop when files identified.
 
-  PHASE 1 — Codebase discovery (graph first; grep for strings, templates, config, or to confirm an empty result):
+  PHASE 1 — Codebase discovery (omg-graph first; grep for literal text):
     Derive query terms using this priority:
       1. If USER_NOTES contains "KNOWN_COMPONENTS:": extract those component names — use first two as query terms.
       2. Else if USER_NOTES mentions specific file/module names: use those as query terms.
       3. Else: use most specific noun phrase from TITLE as term 1,
          and the verb+noun phrase describing the problem from SUMMARY as term 2.
 
-    mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool(query="<term 1>", detail_level="minimal", repo_root="<REPO_ROOT>")  ← 1 call
-    mcp__plugin_jintech-omg-dev_code-review-graph__semantic_search_nodes_tool(query="<term 2>", detail_level="minimal", repo_root="<REPO_ROOT>")  ← 1 call
+    mcp__plugin_jintech-omg-dev_omg-graph__search(query="<term 1>", repo_root="<REPO_ROOT>")  ← 1 call
+    mcp__plugin_jintech-omg-dev_omg-graph__search(query="<term 2>", repo_root="<REPO_ROOT>")  ← 1 call
 
-    If node names are returned and callers are needed:
-    mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="callers_of", target="<node>", detail_level="minimal", repo_root="<REPO_ROOT>")
+    For the functions that matter (callers, what it calls, database functions and routes in one answer):
+    mcp__plugin_jintech-omg-dev_omg-graph__function(name="<module::function>", repo_root="<REPO_ROOT>")
 
-    If nodes are returned and the ticket involves multi-step logic or data flow:
-    Bash: python3 "${CLAUDE_PLUGIN_ROOT}/servers/graph_routes.py" "<REPO_ROOT>" <module::function>  ← lists the routes that reach it — informs impact scope
+    If the ticket names a page or request, or involves data flow:
+    mcp__plugin_jintech-omg-dev_omg-graph__trace(target="<route or URL>", repo_root="<REPO_ROOT>")  ← page → handler → Perl → database functions
 
     If both searches return 0 results → broaden:
-    mcp__plugin_jintech-omg-dev_code-review-graph__traverse_graph_tool(query="<broader keyword>", mode="bfs", depth=1, repo_root="<REPO_ROOT>")
+    mcp__plugin_jintech-omg-dev_omg-graph__search(query="<broader description>", limit=20, repo_root="<REPO_ROOT>")
 
     If DB=yes (ticket touches both app and database):
-    mcp__plugin_jintech-omg-dev_code-review-graph__cross_repo_search_tool(query="<entity name from ticket>", repo_roots=["<REPO_ROOT>", "<DB_COMPANION>"])
-    → finds the same entity across omg + omg_db simultaneously
+    mcp__plugin_jintech-omg-dev_omg-graph__trace(target="<database function>", repo_root="<REPO_ROOT>")
+    → its definition in omg_db, the Perl that calls it and the routes above that
 
     If all MCP searches return 0 results AND the ticket is about Perl/JS logic → set CONFIDENCE: low. Do NOT fall back to grep.
     If all MCP searches return 0 results AND the ticket is about a UI/template change → grep views/ is permitted (MCP has no Template Toolkit coverage):
@@ -314,24 +314,16 @@ Agent(
   prompt="""
   Working directory: <REPO_ROOT>
   Ticket context: <SUMMARY from Step 1>
-  Key nodes from Step 2c (if available): <node names returned by semantic_search_nodes_tool>
+  Key nodes from Step 2c (if available): <module::function names from the graph>
   Tool call budget: 4.
 
   HARD RULES: no file reads (sed/cat/Read/head/tail/less/more), no full-file greps (grep -n "." / grep -c ""), no find-then-read. Paths and line ranges only.
 
-  NOTE — Perl test limitation: CRG does not recognise the Perl `t/` convention (*.t files).
-  `tests_for` pattern returns 0 results for Perl code — skip Phase 1 for Perl tickets and go straight to Phase 2.
+  PHASE 1 — For each key function (up to 3):
+    mcp__plugin_jintech-omg-dev_omg-graph__function(name="<module::function>", repo_root="<REPO_ROOT>")
+    → its "Tests:" line lists the test files that call it, in t/ and elsewhere, or says none do.
 
-  PHASE 1 — Graph-based test lookup (MCP ONLY — use for JS/Python nodes only):
-    For each key node identified (up to 2 nodes) where language is JS or Python:
-    mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="tests_for", target="<node name>", detail_level="minimal", repo_root="<REPO_ROOT>")
-    → returns test files that cover this node. If results found: STOP.
-
-  PHASE 2 — Knowledge gap detection:
-    mcp__plugin_jintech-omg-dev_code-review-graph__get_knowledge_gaps_tool(repo_root="<REPO_ROOT>")
-    → surfaces functions/modules with no test coverage. Check if affected nodes appear in gaps.
-
-  PHASE 3 — Grep fallback (always for Perl; fallback for JS/Python if Phase 1 empty):
+  PHASE 2 — Only if Phase 1 finds none, look for a test that covers it indirectly:
     Grep(pattern="<key entity or function from ticket>", path="<REPO_ROOT>/t", glob="*.t")
 
   Return schema only (no prose):

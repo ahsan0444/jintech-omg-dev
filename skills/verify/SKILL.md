@@ -15,17 +15,18 @@ false-completion failure this skill exists to prevent).
 
 ## 0. Resolve context (no re-pasting — pull from the graph + registry)
 - repo = active repo (git root mapped in `~/.agent-os/config.yml`). data_dir = `~/.agent-os/<repo>`.
-- feature = arg, or infer from the diff via product-graph (`pg_route` on changed routes → `tests_route` → feature).
+- affected routes = `mcp__plugin_jintech-omg-dev_omg-graph__impact(base="<base>", repo_root="<repo>")`: lists every route the diff reaches, also through helpers and database functions. Exercise the nearest ones, not only the route named in the ticket.
+- feature = arg, or infer from those routes via product-graph (`pg_route` → `tests_route` → feature).
 - Load: `pg_feature(feature)`, `pg_selectors(feature)`, registry `env`/`auth.yml`/`features/<feature>.yml`, RUNBOOK (`servers/verify/RUNBOOK.md`). These give test URL, selectors, acceptance, restart cmd, readiness contract.
 
 ## 1. Classify the change (decides tier — never browse when curl suffices)
 `git diff --name-only <base>...HEAD` (base = merge-base with the destination branch).
 - **Backend-only** (.pm/.pl/.sql, and NO `.tt`/`.scss`/`.js` and not a UI-facing route via `pg_route`) → **Tier 1 only**.
-- **Touches `.tt`/`.scss`/`.js`, OR a route file (`OMG*.pm`) feeding a UI route** (graph maps changed file → affected routes) → **Tier 1 then Tier 2**.
+- **Touches `.tt`/`.scss`/`.js`, OR a route file (`OMG*.pm`) feeding a UI route** (`impact` maps changed code → affected routes) → **Tier 1 then Tier 2**.
 - Unsure → Tier 1+2 (bias to proof).
 - **Add-ons** (independent of the above, decided here, passed to the agent):
   - **design** — `<data_dir>/.verify/design/<feature>.design.json` exists (written by the figma-omg skill) → run design check (Tier 2).
-  - **snapshot** — diff touches `.pm`/`.tt`/`OMG*.pm` AND the affected GET routes are identifiable (`pg_route`, feature YAML) → run characterization snapshots (Tier 1).
+  - **snapshot** — diff touches `.pm`/`.tt`/`OMG*.pm` AND the affected GET routes are identifiable (`impact`, `pg_route`, feature YAML) → run characterization snapshots (Tier 1).
 
 ## 2. Run via the omg-verifier agent (isolated — diagnosis/self-fix churn stays out of main context)
 Before dispatch, if Tier 2: record sha256 of the feature's spec file → **SPEC-TAMPER GUARD**.

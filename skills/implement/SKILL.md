@@ -178,12 +178,9 @@ Agent(
      Do not remove or bypass code that looks unused — investigate first.
   4. TDD — write the test BEFORE making the edit:
      a. Find the test file:
-        NOTE — CRG `tests_for` pattern does NOT recognise Perl *.t files (CRG limitation).
-        For Perl: use find directly:
+        mcp__plugin_jintech-omg-dev_omg-graph__function(name="<module::function>", repo_root="<REPO_ROOT>") → its "Tests:" line lists files that call it.
+        If it says none, look for a test of the module:
         Bash("find <REPO_ROOT>/t -name '*.t' -exec grep -l '<module_basename>' {} \\; 2>/dev/null | head -1")
-        For JS/Python: try MCP first:
-        mcp__plugin_jintech-omg-dev_code-review-graph__query_graph_tool(pattern="tests_for", target="<module_basename>", detail_level="minimal", repo_root="<REPO_ROOT>")
-        If MCP returns a path: use it. Otherwise fall back to find.
         If no test file found: note "no existing test file — skip TDD for this step" and proceed to step 5.
      b. Add a failing test case to the test file (one assert that will FAIL until the change is made)
      c. Run: Bash("cd <REPO_ROOT> && prove -l <test_file> 2>&1 | tail -15")
@@ -266,8 +263,8 @@ Agent(
   Repo root: <REPO_ROOT>
 
   PHASE 0 — Semantic risk check (run first, 1 call):
-    mcp__plugin_jintech-omg-dev_code-review-graph__detect_changes_tool(changed_files=["<file1>", "<file2>", ...], repo_root="<REPO_ROOT>")
-    Report RISK_TIER from result. Flag any hub/bridge nodes as WARNING.
+    mcp__plugin_jintech-omg-dev_omg-graph__impact(repo_root="<REPO_ROOT>")
+    RISK_TIER: high if any function has 20+ routes or 10+ callers, medium if any has 5+ routes or 3+ callers, else low. Flag the high ones as WARNING.
     If graph absent or tool errors: skip silently and continue to Phase 1.
 
   For each .pm file, run these targeted checks:

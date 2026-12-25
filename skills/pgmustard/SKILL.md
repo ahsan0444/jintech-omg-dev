@@ -55,6 +55,8 @@ git diff --name-only --diff-filter=ACMR <parent_branch>...HEAD -- 'dbscripts/*/d
 
 ## Step 2 — Extract the function definition
 
+First see who depends on it: `mcp__plugin_jintech-omg-dev_omg-graph__trace(target="<function name>", repo_root="<REPO_ROOT>")` lists the Perl that calls it, the other database functions that use it and the routes above them. Name the busiest route in the review, and use what those callers pass as the realistic arguments below.
+
 Read the deploy script. Per `dbscripts/CLAUDE.md`, function deploy scripts follow the pattern:
 `DROP FUNCTION IF EXISTS ...` followed by `CREATE OR REPLACE FUNCTION <schema>.<name>(<params>) RETURNS ...`.
 
