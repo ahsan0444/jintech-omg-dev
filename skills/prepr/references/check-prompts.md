@@ -250,11 +250,7 @@ Agent(
      - New tables should have is_deleted column
      Flag violations as WARNING.
 
-  5. Sensitive data encryption variants:
-     Grep: grep -n 'email\|password\|phone\|bank\|card' <file>
-     If sensitive fields found with no _enc function variant: flag as WARNING.
-
-  6. Live DB validation (psql CLI only — if psql unavailable, skip and note in WARNING):
+  5. Live DB validation (psql CLI only — if psql unavailable, skip and note in WARNING):
      a. For each CREATE OR REPLACE FUNCTION: check if function exists with DIFFERENT signature:
         Bash("psql -t -A -c \"SELECT proname, pg_get_function_arguments(oid) FROM pg_proc WHERE proname = '<name>'\" 2>/dev/null")
         Different signature = BLOCKER.

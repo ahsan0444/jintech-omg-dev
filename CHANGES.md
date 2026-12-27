@@ -1,3 +1,9 @@
+# CHANGES — jintech-omg-dev 1.7.2 → 1.7.3 (no more _enc warnings)
+
+- **`skills/prepr/references/check-prompts.md`** — the check for missing `_enc` function variants is removed. Encrypted sites are retired.
+
+---
+
 # CHANGES — jintech-omg-dev 1.7.1 → 1.7.2 (corrections are no longer dropped)
 
 - **`hook-scripts/session-end-capture.py`** — a full queue file is renamed and a new one started; before, everything after the 400-line cap was dropped. A session that ends more than once is captured once, and a long session is no longer cut at its first 15 matches.
