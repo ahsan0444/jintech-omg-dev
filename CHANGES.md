@@ -1,3 +1,10 @@
+# CHANGES — jintech-omg-dev 1.7.1 → 1.7.2 (corrections are no longer dropped)
+
+- **`hook-scripts/session-end-capture.py`** — a full queue file is renamed and a new one started; before, everything after the 400-line cap was dropped. A session that ends more than once is captured once, and a long session is no longer cut at its first 15 matches.
+- **tests** — rotation and repeat capture.
+
+---
+
 # CHANGES — jintech-omg-dev 1.7.0 → 1.7.1 (product-graph starts again)
 
 - **`servers/product-graph/requirements.txt`** — `mcp` held below 2. 1.7.0 let it move to 2.x, which has no `FastMCP`, so the product-graph server stopped at start.

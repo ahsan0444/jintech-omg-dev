@@ -483,16 +483,31 @@ class TestSessionEndCapture(unittest.TestCase):
         self.mod.append_corrections(out_path, [])
         self.assertFalse(os.path.exists(out_path))
 
-    def test_append_corrections_over_cap_writes_consolidation_note(self):
-        out_path = os.path.join(self.tmpdir, "memory", "_pending-corrections.md")
-        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    def test_append_corrections_over_cap_rotates_and_keeps_everything(self):
+        folder = os.path.join(self.tmpdir, "memory")
+        out_path = os.path.join(folder, "_pending-corrections.md")
+        os.makedirs(folder)
         with open(out_path, "w") as f:
-            for i in range(self.mod.MAX_FILE_LINES + 5):
-                f.write(f"line {i}\n")
+            f.write("old line\n" * (self.mod.MAX_FILE_LINES + 5))
         self.mod.append_corrections(out_path, [{"message": "no wrong", "context": ""}])
         with open(out_path) as f:
             content = f.read()
-        self.assertIn("consolidation needed", content)
+        self.assertIn("no wrong", content)
+        self.assertNotIn("old line", content)
+        rotated = [n for n in os.listdir(folder) if n.startswith("_pending-corrections.2")]
+        self.assertEqual(len(rotated), 1)
+        with open(os.path.join(folder, rotated[0])) as f:
+            self.assertEqual(f.read().count("old line"), self.mod.MAX_FILE_LINES + 5)
+
+    def test_same_session_ending_twice_is_captured_once(self):
+        out_path = os.path.join(self.tmpdir, "memory", "_pending-corrections.md")
+        first = [{"message": "no wrong", "context": ""}]
+        self.mod.append_corrections(out_path, first)
+        os.remove(out_path)  # consolidation emptied the queue
+        self.mod.append_corrections(out_path, first + [{"message": "stop that", "context": ""}])
+        with open(out_path) as f:
+            content = f.read()
+        self.assertIn("stop that", content)
         self.assertNotIn("no wrong", content)
 
     def test_slug_for_cwd(self):

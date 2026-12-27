@@ -22,12 +22,16 @@ Secrets are redacted before anything is written to disk (see redact()).
 
 Output: appends a dated section to
   ~/.claude/projects/<slug>/memory/_pending-corrections.md
-where slug = cwd with '/' replaced by '-'. Capped at MAX_ITEMS per run; if
-the file would exceed MAX_FILE_LINES, we append a single line saying
-consolidation is needed instead of growing it further. Never blocks (this
+where slug = cwd with '/' replaced by '-'. When that file passes
+MAX_FILE_LINES it is renamed to _pending-corrections.<UTC time>.md and a new
+one is started, so nothing is dropped while consolidation is behind. A
+session that ends more than once is scanned again each time, so hashes of
+captured messages are kept in _pending-seen.txt and repeats are skipped.
+Never blocks (this
 event can't block anyway) and never raises past main(). Env CAPTURE_OUT
 overrides the output path (used by tests).
 """
+import hashlib
 import json
 import os
 import re
@@ -36,7 +40,7 @@ from datetime import datetime, timezone
 
 MIN_LEN = 8
 MAX_LEN = 600
-MAX_ITEMS = 15
+MAX_ITEMS = 200
 MAX_FILE_LINES = 400
 TRIM_MESSAGE = 300
 TRIM_CONTEXT = 200
@@ -47,7 +51,7 @@ CORRECTION_RE = re.compile(
     re.IGNORECASE,
 )
 
-SKIP_PREFIXES = ("<", "[SYSTEM NOTIFICATION")
+SKIP_PREFIXES = ("<", "[SYSTEM NOTIFICATION", "[Request interrupted", "Another Claude session", "Caveat:")
 
 FILE_HEADER = (
     "# Pending Corrections (raw capture — NOT memory)\n\n"
@@ -193,27 +197,46 @@ def count_lines(path):
         return 0
 
 
-def append_corrections(out_path, entries):
-    """Append a dated section for `entries` to out_path, creating the file
-    (with header) if needed. If the file is already too long, appends a
-    single consolidation-needed note instead. No-op if entries is empty."""
+def drop_seen(entries, seen_path):
+    """Entries not captured before, plus their hashes."""
+    try:
+        with open(seen_path, "r") as f:
+            seen = set(f.read().split())
+    except OSError:
+        seen = set()
+    fresh, hashes = [], []
+    for e in entries:
+        h = hashlib.sha256(e["message"].encode("utf-8", "replace")).hexdigest()[:16]
+        if h not in seen:
+            seen.add(h)
+            fresh.append(e)
+            hashes.append(h)
+    return fresh, hashes
+
+
+def append_corrections(out_path, entries, when=None):
+    """Append a dated section for the entries not captured before, creating
+    the file (with header) if needed. A file past the cap is renamed first;
+    no entry is dropped. No-op if nothing is new."""
+    folder = os.path.dirname(out_path)
+    seen_path = os.path.join(folder, "_pending-seen.txt")
+    entries, hashes = drop_seen(entries, seen_path)
     if not entries:
         return
 
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    os.makedirs(folder, exist_ok=True)
 
-    existing_lines = count_lines(out_path)
-    if existing_lines > MAX_FILE_LINES:
-        with open(out_path, "a") as f:
-            f.write("\n_(consolidation needed — file exceeds size cap, not appending further)_\n")
-        return
+    if count_lines(out_path) > MAX_FILE_LINES:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+        os.rename(out_path, out_path[:-len(".md")] + f".{stamp}.md")
 
     is_new = not os.path.exists(out_path)
-    section = render_section(entries)
     with open(out_path, "a") as f:
         if is_new:
             f.write(FILE_HEADER + "\n")
-        f.write(section)
+        f.write(render_section(entries, when))
+    with open(seen_path, "a") as f:
+        f.write("\n".join(hashes) + "\n")
 
 
 # ---------------------------------------------------------------- main
