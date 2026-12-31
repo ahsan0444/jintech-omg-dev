@@ -16,7 +16,8 @@ Agent(
   prompt="""
   TOOL DISCOVERY: Atlassian MCP tool names vary by install (mcp__plugin_atlassian_atlassian__*, mcp__claude_ai_Atlassian__*, or mcp__atlassian__*). If a call fails with unknown tool, run ToolSearch(query="+jira <tool name>") and use the returned variant. Names below use the mcp__plugin_atlassian_atlassian__ prefix.
 
-  Call mcp__plugin_atlassian_atlassian__getConfluencePage for: <CONFLUENCE_URL>
+  Call mcp__plugin_atlassian_atlassian__getConfluenceContent with cloudId="0f509bf7-cc73-4a8f-90c3-dafcd60ddbb4",
+  contentUrl="<CONFLUENCE_URL>", detail="full", content_format="markdown".
   Extract only: requirements, constraints, data contracts, technical decisions.
   If unavailable return: CONFLUENCE_REQUIREMENTS: unavailable
 

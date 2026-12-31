@@ -15,10 +15,10 @@ If comment text not provided in user message: ask for it.
 ```
 0. If tool unknown: ToolSearch(query="+jira <tool>") — Atlassian tool prefix varies by install; use the returned variant.
 1. Call mcp__plugin_atlassian_atlassian__getAccessibleAtlassianResources → get cloudId
-2. Call mcp__plugin_atlassian_atlassian__addCommentToJiraIssue with:
+2. Call mcp__plugin_atlassian_atlassian__addOrEditJiraIssueComment with:
      cloudId = <cloudId>
      issueIdOrKey = <TICKET_ID>
-     body = <comment text from user>
+     commentBody = <comment text from user>
 ```
 
 ## Step 3 — Confirm

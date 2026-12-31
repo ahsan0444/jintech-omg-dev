@@ -1,3 +1,11 @@
+# CHANGES — jintech-omg-dev 1.7.3 → 1.7.4 (Atlassian MCP v2 tool names)
+
+- **`procedures/inline/ticket-comment.md`** — `addOrEditJiraIssueComment` with `commentBody`.
+- **`procedures/inline/ticket-transition.md`** — transitions are listed with `executeRead` / `listJiraIssueTransitions`.
+- **`skills/ticket/references/conditional-steps.md`** — specs are read with `getConfluenceContent`.
+
+---
+
 # CHANGES — jintech-omg-dev 1.7.2 → 1.7.3 (no more _enc warnings)
 
 - **`skills/prepr/references/check-prompts.md`** — the check for missing `_enc` function variants is removed. Encrypted sites are retired.

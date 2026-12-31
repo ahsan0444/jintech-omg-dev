@@ -11,7 +11,7 @@ If none: ask user for ticket ID.
 ```
 0. If tool unknown: ToolSearch(query="+jira <tool>") — Atlassian tool prefix varies by install; use the returned variant.
 1. mcp__plugin_atlassian_atlassian__getAccessibleAtlassianResources → cloudId
-2. mcp__plugin_atlassian_atlassian__getTransitionsForJiraIssue cloudId + issueIdOrKey=<TICKET_ID>
+2. mcp__plugin_atlassian_atlassian__executeRead name="listJiraIssueTransitions" cloudId, inputs={issueIdOrKey: <TICKET_ID>}
    → [{id, name}]
 ```
 
@@ -19,7 +19,7 @@ If none: ask user for ticket ID.
 Match user's target status to nearest transition name (case-insensitive).
 ```
 mcp__plugin_atlassian_atlassian__transitionJiraIssue:
-  cloudId, issueIdOrKey=<TICKET_ID>, transitionId=<matched id>
+  cloudId, issueIdOrKey=<TICKET_ID>, transition={id: <matched id>}
 ```
 If no match: list available transition names and ask user to choose.
 
